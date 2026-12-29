@@ -141,7 +141,7 @@
   }
   function check(s) {
     if (s.status !== 'playing') return;
-    if (!alive(s.units.find(u => u.id === (s.commander || 'liu')))) { s.status = 'lost'; s.reason = '主将撤退，队伍失去指挥。'; }
+    if (!alive(s.units.find(u => u.id === (s.commander || 'liu')))) { s.status = 'lost'; s.reason = s.mission === 3 ? '主将撤退，队伍失去指挥。' : '刘备撤退，队伍失去指挥。'; }
     else if (s.mission === 3 && !alive(s.units.find(u => u.id === 'boss'))) { s.status = 'won'; s.reason = '守将已破，城门告捷。'; }
     else if (s.mission === 1 && !alive(s.units.find(u => u.id === 'boss'))) { s.status = 'won'; s.reason = '头目已破，桃园解围。'; }
     else if (s.mission === 2 && s.cartsStopped.length === 2) { s.status = 'won'; s.reason = '两车粮草均已截下。'; }

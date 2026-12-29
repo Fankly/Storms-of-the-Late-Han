@@ -70,7 +70,7 @@
     let html = '<p>' + a.desc + '<br>消耗：1条命令，执行武将本月行动' + (a.gold ? '，金' + a.gold : '') + (a.food ? '，粮' + a.food : '') + '。</p>';
     html += field(action === 'march' ? '主将' : '执行武将', '<select name="officer" id="actor">' + (available.length ? available.map(o => option(o.id, o.name + ' · ' + (C.DEPARTMENTS[o.department] || '未定担当'), o.id === chosenOfficer)).join('') : option('', '本城无人可行动')) + '</select>');
     if (['spy', 'sabotage', 'rumor', 'march', 'transfer'].includes(action)) {
-      const targets = c.neighbors.map(id => C.getCity(state, id)).filter(t => action === 'transfer' ? t.faction === 'liu' : t.faction !== 'liu');
+      const targets = c.neighbors.map(id => C.getCity(state, id)).filter(t => action === 'transfer' ? t.faction === 'liu' : t.faction !== 'liu').sort((a, b) => Number(b.faction === 'yellow') - Number(a.faction === 'yellow'));
       html += field('目标城市', '<select name="target">' + (targets.length ? targets.map(t => option(t.id, t.name + (C.allied(state, t.faction) ? '（盟约有效）' : ''))).join('') : option('', '没有合法目标')) + '</select>');
     }
     if (['gift', 'alliance'].includes(action)) html += field('目标势力', '<select name="faction">' + state.factions.filter(f => f.id !== 'liu' && state.cities.some(c => c.faction === f.id)).map(f => option(f.id, f.name + ' · 关系' + state.relations[f.id].value)).join('') + '</select>');
@@ -101,7 +101,7 @@
   function updatePreview() {
     const p = C.preview(state, readCommand()), out = $('command-preview');
     out.classList.toggle('invalid-preview', !p.ok);
-    out.textContent = p.ok ? p.changes.map(x => labels[x.field] + ' ' + x.before + '→' + x.after).concat(p.fame ? ['名声 ' + (p.fame > 0 ? '+' : '') + p.fame] : []).concat([p.message]).join('；') : p.message;
+    out.textContent = p.ok ? p.changes.map(x => labels[x.field] + ' ' + x.before + '→' + x.after).concat(p.targetChanges.map(x => '目标' + labels[x.field] + ' ' + x.before + '→' + x.after)).concat(p.fame ? ['名声 ' + (p.fame > 0 ? '+' : '') + p.fame] : []).concat([p.message]).join('；') : p.message;
     $('execute').disabled = !p.ok || state.status !== 'playing' || !!state.activeBattle;
     $('execute').textContent = action === 'march' ? '出征 · 进入战场 →' : '执行' + C.ACTIONS[action].name;
   }

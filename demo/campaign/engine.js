@@ -128,7 +128,7 @@
     write(s, '年度评定：' + { grain: '净增军粮1500', fame: '提高名声60', conquest: '新增一座城池' }[c.goal], 'event');
   }
   function act(s, c) {
-    const def = ACTIONS[c.type]; rule(def, '未知战略指令。');
+    rule(Object.hasOwn(ACTIONS, c.type), '未知战略指令。'); const def = ACTIONS[c.type];
     const [o, home] = actor(s, c), target = getCity(s, c.target), person = getOfficer(s, c.person);
     pay(home, def.gold, def.food);
     const bonus = o.department === def.department ? 2 : 0, gain = 4 + Math.floor(o.politics / 20) + bonus;
@@ -231,11 +231,12 @@
     const b = s.activeBattle; rule(b && b.tactical.status !== 'playing', '战斗尚未结束。');
     rule(!s.settledBattles.includes(b.id), '战斗已经结算。');
     const won = b.tactical.status === 'won', home = getCity(s, b.from), target = getCity(s, b.to), previousFaction = target.faction;
+    const engaged = b.tactical.units.some(u => u.hp < u.maxHp) || b.tactical.commands.some(c => c.type === 'action' && ['damage', 'spell', 'charge'].includes(H.SKILLS[c.skill || 'attack']?.type));
     let survivors = 0;
     for (const d of b.detachments) {
       const o = getOfficer(s, d.officer), u = b.tactical.units.find(u => u.id === o.id);
       const returned = Math.round(d.troops * Math.max(.3, u.hp / u.maxHp)); survivors += returned;
-      o.experience += won ? 60 : 30; o.bravery += won ? 40 : 10; o.city = won ? target.id : home.id; o.formation = d.formation;
+      o.experience += won ? 60 : engaged ? 30 : 0; o.bravery += won ? 40 : engaged ? 10 : 0; o.city = won ? target.id : home.id; o.formation = d.formation;
     }
     if (won) {
       target.faction = 'liu'; target.troops = survivors; target.training = home.training; target.morale = 60; target.governor = b.commander;
@@ -276,9 +277,10 @@
     for (const o of s.officers) if (o.faction === 'liu') { o.acted = false; o.loyalty = clamp(o.loyalty - (s.month % 3 === 0 ? 1 : 0)); }
     s.orders = maxOrders(s); s.warnings = [];
     if (s.tick % 3 === 0) {
+      const committed = new Set();
       for (const c of friendly(s)) {
-        const threat = c.neighbors.map(id => getCity(s, id)).find(n => n.faction === 'yellow' && !allied(s, n.faction));
-        if (threat) s.warnings.push({ from: threat.id, target: c.id, faction: threat.faction, power: Math.round(threat.troops * 1.1) });
+        const threat = c.neighbors.map(id => getCity(s, id)).find(n => n.faction === 'yellow' && !allied(s, n.faction) && !committed.has(n.id));
+        if (threat) { committed.add(threat.id); s.warnings.push({ from: threat.id, target: c.id, faction: threat.faction, power: Math.round(threat.troops * 1.1) }); }
       }
     }
     for (const w of s.warnings) write(s, '军情预告：' + getCity(s, w.from).name + '将于本月末攻打' + getCity(s, w.target).name + '，来袭战力' + w.power + '。可增兵、训练或结盟应对。', 'bad');
@@ -300,7 +302,9 @@
     try {
       const n = command(s, c), before = getCity(s, c.city), after = getCity(n, c.city);
       const changes = before ? ['gold', 'food', 'troops', 'agriculture', 'commerce', 'flood', 'defense', 'order', 'support', 'training', 'morale'].filter(k => before[k] !== after[k]).map(k => ({ field: k, before: before[k], after: after[k] })) : [];
-      return { ok: true, changes, fame: n.fame - s.fame, message: n.log.slice(s.log.length).map(l => l.message).join(' '), orders: n.orders };
+      const targetBefore = getCity(s, c.target), targetAfter = getCity(n, c.target);
+      const targetChanges = targetBefore ? ['gold', 'food', 'troops', 'defense', 'order', 'morale', 'training'].filter(k => targetBefore[k] !== targetAfter[k]).map(k => ({ field: k, before: targetBefore[k], after: targetAfter[k] })) : [];
+      return { ok: true, changes, targetChanges, fame: n.fame - s.fame, message: n.log.slice(s.log.length).map(l => l.message).join(' '), orders: n.orders };
     } catch (e) { return { ok: false, message: e.message }; }
   }
   root.HanCampaign = { ACTIONS, DEPARTMENTS, FORMATIONS, createGame, command, preview, getCity, getOfficer, stationed, friendly, allied, capacity, maxOrders, objectiveProgress, clone };
