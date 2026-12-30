@@ -1,44 +1,120 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101a1b">
-  <title>汉末风暴 · 群雄战略</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./src/styles/base.css">
-  <link rel="stylesheet" href="./src/styles/legacy-campaign.css">
-  <link rel="stylesheet" href="./src/styles/legacy-relief.css">
-  <script type="module" src="./src/legacy/campaign/app.ts"></script>
-</head>
-<body>
-  <div class="app campaign-app">
-    <header class="topbar">
-      <a class="brand" href="campaign.html"><span class="seal">汉</span><span>汉末风暴<small>立志篇 · 群雄战略</small></span></a>
-      <nav aria-label="模式与存档"><a class="quiet" href="play.html">返回主战役</a><a class="mode-link" href="tactics.html">战术试演 ↗</a><button id="view-mode" class="quiet" type="button">俯瞰视角</button><button id="guide" class="quiet">玩法</button><button id="export" class="quiet">导出战报</button><button id="reset" class="quiet">重开</button></nav>
-    </header>
-    <main>
-      <section class="campaign-heading"><div><div class="eyebrow">群雄战略 / 原型 0.2</div><h1>一城起兵，经略天下。</h1><p>理政、择才、结盟，再把谋划带上战场。</p></div><div class="calendar"><small>中平年间 · 演义沙盘</small><strong id="date"></strong><span id="save-status">仅本机自动存档</span></div></section>
-      <section class="empire-bar" aria-label="势力概况" id="empire-bar"></section>
-      <section id="campaign-result" class="result-note" hidden></section>
-      <div class="campaign-layout" id="strategy">
-        <div class="campaign-main">
-          <section class="panel world-panel"><div class="panel-heading"><span>北地形势</span><span class="tiny">八城试演 · 路线示意</span></div><div class="world-map" id="world-map" aria-label="城池与相邻道路"><div id="city-labels"></div></div><div class="map-legend"><span class="liu">● 刘备军</span><span class="yellow">● 黄巾军</span><span class="han">● 汉军</span><span>点击城池查看情报 · 连线表示可行军</span></div></section>
-          <section class="panel" id="city-info" aria-label="城池详情"></section>
-          <section class="panel"><div class="panel-heading"><span>麾下将才</span><span class="tiny">武将每月一次命令</span></div><div class="table-scroll" id="officers"></div></section>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101a1b" />
+    <title>汉末风暴 · 群雄战略</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/styles/base.css" />
+    <link rel="stylesheet" href="./src/styles/legacy-campaign.css" />
+    <link rel="stylesheet" href="./src/styles/legacy-relief.css" />
+    <script type="module" src="./src/legacy/campaign/app.ts"></script>
+  </head>
+  <body>
+    <div class="app campaign-app">
+      <header class="topbar">
+        <a class="brand" href="campaign.html"
+          ><span class="seal">汉</span><span>汉末风暴<small>立志篇 · 群雄战略</small></span></a
+        >
+        <nav aria-label="模式与存档">
+          <a class="quiet" href="play.html">返回主战役</a><a class="mode-link" href="tactics.html">战术试演 ↗</a
+          ><button id="view-mode" class="quiet" type="button">俯瞰视角</button
+          ><button id="guide" class="quiet">玩法</button><button id="export" class="quiet">导出战报</button
+          ><button id="reset" class="quiet">重开</button>
+        </nav>
+      </header>
+      <main>
+        <section class="campaign-heading">
+          <div>
+            <div class="eyebrow">群雄战略 / 原型 0.2</div>
+            <h1>一城起兵，经略天下。</h1>
+            <p>理政、择才、结盟，再把谋划带上战场。</p>
+          </div>
+          <div class="calendar">
+            <small>中平年间 · 演义沙盘</small><strong id="date"></strong
+            ><span id="save-status">仅本机自动存档</span>
+          </div>
+        </section>
+        <section class="empire-bar" aria-label="势力概况" id="empire-bar"></section>
+        <section id="campaign-result" class="result-note" hidden></section>
+        <div class="campaign-layout" id="strategy">
+          <div class="campaign-main">
+            <section class="panel world-panel">
+              <div class="panel-heading"><span>北地形势</span><span class="tiny">八城试演 · 路线示意</span></div>
+              <div class="world-map" id="world-map" aria-label="城池与相邻道路"><div id="city-labels"></div></div>
+              <div class="map-legend">
+                <span class="liu">● 刘备军</span><span class="yellow">● 黄巾军</span><span class="han">● 汉军</span
+                ><span>点击城池查看情报 · 连线表示可行军</span>
+              </div>
+            </section>
+            <section class="panel" id="city-info" aria-label="城池详情"></section>
+            <section class="panel">
+              <div class="panel-heading"><span>麾下将才</span><span class="tiny">武将每月一次命令</span></div>
+              <div class="table-scroll" id="officers"></div>
+            </section>
+          </div>
+          <aside class="campaign-sidebar">
+            <section class="panel council-panel">
+              <div class="panel-heading"><span>年度评定</span><span class="tiny">达成名声 +50</span></div>
+              <div id="council"></div>
+            </section>
+            <section class="panel command-panel">
+              <div class="panel-heading">
+                <span>本月政令</span
+                ><select id="home" aria-label="发令城市"></select>
+              </div>
+              <nav id="departments" class="departments" aria-label="政令分类"></nav>
+              <div id="actions" class="campaign-actions"></div>
+              <form id="command-form">
+                <div id="command-fields"></div>
+                <div id="command-preview" class="preview" aria-live="polite"></div>
+                <button class="primary wide" id="execute" type="submit">执行命令</button>
+              </form>
+            </section>
+            <section class="panel">
+              <div class="panel-heading"><span>外交与军情</span></div>
+              <div id="relations"></div>
+              <div id="warnings" class="warning-list"></div>
+            </section>
+          </aside>
         </div>
-        <aside class="campaign-sidebar">
-          <section class="panel council-panel"><div class="panel-heading"><span>年度评定</span><span class="tiny">达成名声 +50</span></div><div id="council"></div></section>
-          <section class="panel command-panel"><div class="panel-heading"><span>本月政令</span><select id="home" aria-label="发令城市"></select></div><nav id="departments" class="departments" aria-label="政令分类"></nav><div id="actions" class="campaign-actions"></div><form id="command-form"><div id="command-fields"></div><div id="command-preview" class="preview" aria-live="polite"></div><button class="primary wide" id="execute" type="submit">执行命令</button></form></section>
-          <section class="panel"><div class="panel-heading"><span>外交与军情</span></div><div id="relations"></div><div id="warnings" class="warning-list"></div></section>
-        </aside>
-      </div>
-      <section class="panel siege-panel" id="siege" hidden aria-label="攻城战"><div class="panel-heading"><span id="siege-title"></span><span id="siege-turn"></span></div><div class="siege-layout"><div><p class="siege-goal">击破守将即可获胜。主将撤退或超过12回合失败。选择武将 → 移动 → 技能 → 目标。</p><div class="board-scroll"><div class="board-surface" id="siege-surface"><div class="board" id="siege-board" aria-label="攻城棋盘"></div></div></div><div id="siege-squad" class="siege-squad"></div></div><div><div id="siege-unit"></div><p id="siege-preview" class="preview" aria-live="polite">悬停棋盘目标查看伤害与反击。</p><button id="siege-end" class="primary wide">结束回合</button><button id="siege-retreat" class="wide">撤军并返回战略</button><button id="siege-settle" class="primary wide" hidden>结算并返回战略</button><div id="siege-log" class="log siege-log"></div></div></div></section>
-      <section class="panel campaign-log-panel"><div class="panel-heading"><span>军国纪事</span><span class="tiny">行动可回退 · 保存完整状态</span></div><div id="campaign-log" class="log" role="log" aria-live="polite"></div></section>
-      <div class="campaign-footer"><span id="next-hint"></span><div><button id="undo">回退一步</button><button id="month" class="primary">进入下月 →</button></div></div>
-    </main>
-    <footer class="page-footer"><span>全系统融合规格已建立 · 当前为战略核心闭环原型</span><span>阵形效果与数值为本项目设计</span></footer>
-  </div>
-  <div id="toast" role="status"></div><dialog id="modal"></dialog>
-</body>
+        <section class="panel siege-panel" id="siege" hidden aria-label="攻城战">
+          <div class="panel-heading"><span id="siege-title"></span><span id="siege-turn"></span></div>
+          <div class="siege-layout">
+            <div>
+              <p class="siege-goal">击破守将即可获胜。主将撤退或超过12回合失败。选择武将 → 移动 → 技能 → 目标。</p>
+              <div class="board-scroll">
+                <div class="board-surface" id="siege-surface">
+                  <div class="board" id="siege-board" aria-label="攻城棋盘"></div>
+                </div>
+              </div>
+              <div id="siege-squad" class="siege-squad"></div>
+            </div>
+            <div>
+              <div id="siege-unit"></div>
+              <p id="siege-preview" class="preview" aria-live="polite">悬停棋盘目标查看伤害与反击。</p>
+              <button id="siege-end" class="primary wide">结束回合</button
+              ><button id="siege-retreat" class="wide">撤军并返回战略</button
+              ><button id="siege-settle" class="primary wide" hidden>结算并返回战略</button>
+              <div id="siege-log" class="log siege-log"></div>
+            </div>
+          </div>
+        </section>
+        <section class="panel campaign-log-panel">
+          <div class="panel-heading"><span>军国纪事</span><span class="tiny">行动可回退 · 保存完整状态</span></div>
+          <div id="campaign-log" class="log" role="log" aria-live="polite"></div>
+        </section>
+        <div class="campaign-footer">
+          <span id="next-hint"></span>
+          <div><button id="undo">回退一步</button><button id="month" class="primary">进入下月 →</button></div>
+        </div>
+      </main>
+      <footer class="page-footer">
+        <span>全系统融合规格已建立 · 当前为战略核心闭环原型</span><span>阵形效果与数值为本项目设计</span>
+      </footer>
+    </div>
+    <div id="toast" role="status"></div>
+    <dialog id="modal"></dialog>
+  </body>
 </html>

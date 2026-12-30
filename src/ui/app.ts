@@ -76,6 +76,7 @@ function renderMapHud() {
   $('month-btn').hidden = !!state.activeBattle;
   $('world-btn').hidden = !state.activeBattle || showWorld;
   $('command-form').inert = !!state.activeBattle;
+  $('active-battle-note').hidden = !state.activeBattle;
 }
 const detailsOpen = new Set<string>();
 function details(id:string,label:string,body:string) {
@@ -248,7 +249,7 @@ function renderMapAndCity() {
   $('city-detail').innerHTML = '<div class="city-card-top"><div class="city-emblem">' + icon('city') + '</div><div><h2>' + c.name + '</h2><small>' + factionName(c.faction) + ' · 太守 ' + esc(gov) + '</small></div><span>' + (allied ? '我方城池' : '敌方城池') + '</span></div>' +
     '<div class="city-essentials">' + [['驻军',c.troops],['府库',c.gold],['军粮',c.food]].map(([label,value]) => '<div><small>' + label + '</small><strong>' + Number(value).toLocaleString('zh-CN') + '</strong></div>').join('') + '</div>' +
     [['城防',c.defense],['训练',c.training],['民心',c.support]].map(([label,value]) => '<div class="city-meter"><small>' + label + '</small><span><i style="width:' + clamp(Number(value),0,100) + '%"></i></span><b>' + value + '</b></div>').join('') +
-    '<div class="city-card-actions"><button type="button" data-open-drawer="' + (allied ? 'interior' : 'march') + '">' + (allied ? '治理城池' : c.id === 'ye' ? '查看出征' : '筹备出征') + '</button><button type="button" data-city-info="' + c.id + '">城池详情 ↗</button></div>' +
+    '<div class="city-card-actions"><button type="button" ' + (state.activeBattle ? 'data-resume-battle' : 'data-open-drawer="' + (allied ? 'interior' : 'march') + '"') + '>' + (state.activeBattle ? '返回战场' : allied ? '治理城池' : c.id === 'ye' ? '查看出征' : '筹备出征') + '</button><button type="button" data-city-info="' + c.id + '">城池详情 ↗</button></div>' +
     (w ? '<p class="city-card-note">⚑ 月末将遭 ' + C.requireCity(state,w.from).name + ' 来袭 · 敌军战力 ' + w.power + '</p>' : '') +
     (c.id === 'ye' && !allied ? '<p class="city-card-note">邺城为敌军援兵来源，本章暂不可攻取。</p>' : '');
   $('city-detail').dataset.defense = String(def);
@@ -1399,6 +1400,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (b.hasAttribute('data-close-drawer')) { setDrawer(); return; }
+  if (b.hasAttribute('data-resume-battle')) { $('resume-battle-btn').click(); return; }
   if (b.dataset.openDrawer) { setDrawer(b.dataset.openDrawer); return; }
   if (b.dataset.mapControl) { mapView.control(b.dataset.mapControl as 'in'|'out'|'reset'); return; }
   if (b.dataset.cityInfo) {

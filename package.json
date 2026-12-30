@@ -17,7 +17,9 @@
     "check": "npm test && npm run build && npm run test:e2e"
   },
   "dependencies": {
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "three-bvh-csg": "^0.0.19",
+    "three-mesh-bvh": "^0.9.18"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

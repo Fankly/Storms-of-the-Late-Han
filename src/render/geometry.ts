@@ -1,38 +1,21 @@
 import {
   BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry,
-  Euler, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial,
+  Euler, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial,
   Quaternion, Vector3, type Object3D,
 } from 'three';
+import { proceduralGeometry, type ProceduralShape } from './procedural.ts';
 
 export type Vec = [number, number, number];
 type Instance = {matrix: Matrix4; color: Color};
-type Shape = 'box'|'rock'|'pine'|'column'|'roof'|'spire'|'base'|'peak';
-
-/** A hipped roof with lifted corners, local width and depth both one. */
-function roof() {
-  const vertices:number[]=[];
-  const a:Vec=[-.53,.15,-.53], b:Vec=[.53,.15,-.53], c:Vec=[.53,.15,.53], d:Vec=[-.53,.15,.53];
-  const ridgeL:Vec=[-.26,1,0], ridgeR:Vec=[.26,1,0];
-  const triangle = (p:Vec,q:Vec,r:Vec)=>vertices.push(...p,...q,...r);
-  const front:Vec=[0,0,.5], back:Vec=[0,0,-.5];
-  triangle(d,front,ridgeL); triangle(front,ridgeR,ridgeL); triangle(front,c,ridgeR);
-  triangle(c,b,ridgeR); triangle(b,back,ridgeR); triangle(back,ridgeL,ridgeR);
-  triangle(back,a,ridgeL); triangle(a,d,ridgeL);
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position',new Float32BufferAttribute(vertices,3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
 const create = {
   box:()=>new BoxGeometry(),
   rock:()=>new DodecahedronGeometry(.5,0),
   column:()=>new CylinderGeometry(.5,.5,1,10),
   base:()=>new CylinderGeometry(.44,.5,1,8),
   spire:()=>new ConeGeometry(.5,1,5),
-  peak:()=>new ConeGeometry(.5,1,7,2),
   pine:()=>new CylinderGeometry(.025,.5,1,7),
-  roof,
 };
+type Shape = keyof typeof create | ProceduralShape;
 
 /** One instanced draw per shape. There is no per-tree or per-brick material. */
 export class Miniatures {
@@ -58,7 +41,9 @@ export class Miniatures {
     const group = new Group();
     const material = new MeshLambertMaterial({flatShading:true});
     for(const [shape, batch] of this.batches) {
-      const mesh = new InstancedMesh(create[shape](), material, batch.length);
+      const geometry = shape in create ? create[shape as keyof typeof create]() : proceduralGeometry(shape as ProceduralShape);
+      const mesh = new InstancedMesh(geometry, material, batch.length);
+      mesh.name = `miniatures:${shape}`;
       for(const [i,item] of batch.entries()){
         mesh.setMatrixAt(i,item.matrix);
         mesh.setColorAt(i,item.color);
@@ -119,11 +104,8 @@ export function pavilion(m:Miniatures,x:number,y:number,z:number,w:number,roofCo
 export function banner(m:Miniatures, x:number,y:number,z:number,h:number, color:string, direction=1){
   m.box('#64422f',x,y+h*.5,z,h*.029,h,h*.029);
   m.add('spire','#f4c46a',[x,y+h*1.015,z],[h*.063,h*.135,h*.063]);
-  for(let i=0;i<5;i++){
-    const r=(i+.5)*.082*h;
-    const dz=Math.sin(i*1.25)*.041*h,dy=Math.sin(i*1.15)*.024*h;
-    m.box(color,x+r*direction,y+h*.793+dy,z+dz,h*.092,(.34-.016*i)*h,.04*h);
-    m.box('#f7cc7b',x+r*direction,y+h*.947+dy,z+dz,h*.093,.027*h,.041*h);
-  }
-  m.box('#ffe1a0',x+h*.17*direction,y+h*.8,z+h*.076,h*.075,h*.12,.024*h);
+  const yaw=direction<0?Math.PI:0;
+  m.add('cloth','#f7cc7b',[x+h*.226*direction,y+h*.795,z],[h*.45,h*.37,h],yaw);
+  m.add('cloth',color,[x+h*.223*direction,y+h*.795,z+h*.014],[h*.427,h*.329,h],yaw);
+  m.box('#ffe1a0',x+h*.17*direction,y+h*.8,z+h*.081,h*.075,h*.12,.024*h);
 }

@@ -1,150 +1,311 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101a1b">
-  <title>汉末风暴 · 立志篇 · 平原战役</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./src/styles/base.css">
-  <link rel="stylesheet" href="./src/styles/campaign.css">
-  <link rel="stylesheet" href="./src/styles/sandbox.css">
-  <link rel="stylesheet" href="./src/styles/map-shell.css">
-  <script type="module" src="./src/ui/app.ts"></script>
-</head>
-<body>
-  <div class="app h0-app map-app">
-    <header class="topbar">
-      <a class="brand" href="./"><span class="seal">汉</span><span>汉末风暴<small>立志篇 · 中平元年</small></span></a>
-      <div class="resource-hud" id="resource-hud" aria-label="势力资源"></div>
-      <nav aria-label="工具与模式">
-        <button id="world-btn" class="quiet" type="button" hidden>返回大地图</button>
-        <button id="view-mode" class="quiet" type="button" aria-pressed="false" title="切换沙盘观察角度">俯瞰视角</button>
-        <button id="preset-btn" class="quiet">预设战局</button>
-        <button id="io-btn" class="quiet">存档管理</button>
-        <button id="help" class="quiet">玩法说明 <kbd>?</kbd></button>
-        <button id="settings-btn" class="icon-button quiet" aria-label="更多设置" title="更多设置" data-icon="settings"></button>
-        <button id="reset" class="quiet" hidden>重开</button>
-      </nav>
-    </header>
-
-    <main>
-      <!-- 战略视图 -->
-      <div id="strategy-view">
-        <div class="map-title"><span class="eyebrow">卷一 · 乱世初起</span><h1>幽冀风云</h1><p>中平元年，黄巾四起。起兵涿郡，志在安民。</p><div class="map-title-line"><span></span><b>北地全图</b><span></span></div></div>
-        <div class="h0-layout">
-          <div class="h0-main">
-            <section class="panel map-panel">
-              <div class="world-map h0-map" id="world-map" aria-label="三城地图"><div id="city-labels"></div></div>
-              <div class="map-legend"><span class="liu"><i></i>刘备军</span><span class="yellow"><i></i>黄巾军</span><span>城池连线为行军道路</span></div>
-            </section>
-            <section class="panel map-drawer officers-drawer" id="officers-drawer" hidden>
-              <div class="drawer-heading"><div><span class="eyebrow">OFFICERS</span><h2>麾下将才</h2></div><button class="icon-button" data-close-drawer aria-label="关闭武将面板" data-icon="close"></button></div>
-              <div id="officer-grid" class="officer-grid"></div>
-              <div id="recruit-track" class="recruit-track"></div>
-            </section>
-          </div>
-          <aside class="h0-side">
-            <section class="panel command-panel map-drawer" id="command-drawer" hidden>
-              <div class="drawer-heading"><div><span class="eyebrow">COUNCIL</span><h2 id="command-title">治城理政</h2></div><button class="icon-button" data-close-drawer aria-label="关闭政令面板" data-icon="close"></button></div>
-              <div class="panel-heading"><span>本月政令</span><select id="home-select" aria-label="发令城市"></select></div>
-              <nav class="h0-tabs" id="cmd-tabs" aria-label="政令类别">
-                <button type="button" data-tab="interior">内政</button>
-                <button type="button" data-tab="military">军事</button>
-                <button type="button" data-tab="academy">学堂</button>
-                <button type="button" data-tab="personnel">人事</button>
-                <button type="button" data-tab="march" class="tab-march">出征 ⚔</button>
-              </nav>
-              <form id="command-form"><div id="command-fields"></div><div id="command-preview" class="preview" aria-live="polite"></div><div id="command-submit-wrap"><button class="primary wide" id="execute-btn" type="submit">执行命令</button></div></form>
-            </section>
-
-            <section class="panel map-drawer" id="reports-drawer" hidden>
-              <div class="drawer-heading"><div><span class="eyebrow">INTELLIGENCE</span><h2>军国纪事</h2></div><button class="icon-button" data-close-drawer aria-label="关闭纪事面板" data-icon="close"></button></div>
-              <div class="panel-heading"><span>军情与守备测算</span><span class="tiny">守备=兵×(1+训练/100+城防/200)</span></div>
-              <div id="warning-box"></div>
-              <div class="panel-heading"><span>军国纪事</span><button id="export-log-btn" class="text-button" type="button">导出记录 ↓</button></div>
-              <div id="campaign-log" class="log h0-log" role="log" aria-live="polite"></div>
-            </section>
-            <section class="panel map-drawer" id="overview-drawer" hidden>
-              <div class="drawer-heading"><div><span class="eyebrow">YOUR DOMAIN</span><h2>势力总览</h2></div><button class="icon-button" data-close-drawer aria-label="关闭势力面板" data-icon="close"></button></div>
-              <section class="empire-bar" id="empire-bar" aria-label="势力概况"></section>
-              <section id="goal-banner" class="goal-banner" aria-live="polite"></section>
-            </section>
-          </aside>
-        </div>
-        <section class="quest-card" id="quest-card" aria-label="战役目标"></section>
-        <section class="city-card" id="city-card" aria-label="选中城池"><div id="city-detail" class="city-detail"></div></section>
-        <div class="map-tools" aria-label="地图控制"><button class="icon-button" data-map-control="in" title="放大地图" aria-label="放大地图" data-icon="plus"></button><button class="icon-button" data-map-control="out" title="缩小地图" aria-label="缩小地图" data-icon="minus"></button><span></span><button class="icon-button" data-map-control="reset" title="复位地图" aria-label="复位地图" data-icon="focus"></button></div>
-        <div class="compass" aria-hidden="true"><span>北</span><i></i><small>N</small></div>
-        <div class="map-instructions"><span data-icon="mouse"></span>拖动平移<span class="instruction-divider"></span>滚轮缩放<span class="instruction-divider"></span>点击城池查看</div>
-        <div class="region-caption" aria-hidden="true">幽 州<small>燕赵之地 · 英雄起处</small></div>
-        <div class="river-caption" aria-hidden="true">漳水</div>
-        <nav class="command-dock" aria-label="战略功能">
-          <button class="dock-item current" data-dock="map" aria-pressed="true"><span data-icon="map"></span><b>天下</b></button>
-          <button class="dock-item" data-dock="interior" aria-pressed="false"><span data-icon="city"></span><b>内政</b></button>
-          <button class="dock-item" data-dock="military" aria-pressed="false"><span data-icon="shield"></span><b>军事</b></button>
-          <button class="dock-item" data-dock="officers" aria-pressed="false"><span data-icon="officers"></span><b>武将</b></button>
-          <button class="dock-item" data-dock="academy" aria-pressed="false"><span data-icon="academy"></span><b>学堂</b></button>
-          <button class="dock-item" data-dock="personnel" aria-pressed="false"><span data-icon="search"></span><b>访贤</b></button>
-          <button class="dock-item" data-dock="reports" aria-pressed="false"><span data-icon="scroll"></span><b>纪事</b><i id="report-dot" hidden></i></button>
-          <span class="dock-divider"></span>
-          <button class="dock-item dock-march" data-dock="march" aria-pressed="false"><span data-icon="swords"></span><b>出征</b></button>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101a1b" />
+    <title>汉末风暴 · 立志篇 · 平原战役</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/styles/base.css" />
+    <link rel="stylesheet" href="./src/styles/campaign.css" />
+    <link rel="stylesheet" href="./src/styles/sandbox.css" />
+    <link rel="stylesheet" href="./src/styles/map-shell.css" />
+    <script type="module" src="./src/ui/app.ts"></script>
+  </head>
+  <body>
+    <div class="app h0-app map-app">
+      <header class="topbar">
+        <a class="brand" href="./"
+          ><span class="seal">汉</span><span>汉末风暴<small>立志篇 · 中平元年</small></span></a
+        >
+        <div class="resource-hud" id="resource-hud" aria-label="势力资源"></div>
+        <nav aria-label="工具与模式">
+          <button id="world-btn" class="quiet" type="button" hidden>返回大地图</button>
+          <button id="view-mode" class="quiet" type="button" aria-pressed="false" title="切换沙盘观察角度">
+            俯瞰视角
+          </button>
+          <button id="preset-btn" class="quiet">预设战局</button>
+          <button id="io-btn" class="quiet">存档管理</button>
+          <button id="help" class="quiet">玩法说明 <kbd>?</kbd></button>
+          <button
+            id="settings-btn"
+            class="icon-button quiet"
+            aria-label="更多设置"
+            title="更多设置"
+            data-icon="settings"
+          ></button>
+          <button id="reset" class="quiet" hidden>重开</button>
         </nav>
-        <div class="month-controls"><button id="undo-btn" class="icon-button" type="button" title="回退一步 Z" aria-label="回退一步" data-icon="undo"></button><button id="resume-battle-btn" class="primary" type="button" hidden>返回战场 →</button><button id="month-btn" class="month-button" type="button">进入下月 →</button></div>
-        <div id="next-hint" class="visually-hidden"></div>
-      </div>
+      </header>
 
-      <!-- 战斗视图 -->
-      <div id="battle-view" hidden>
-        <section class="mission-bar h0-battle-bar">
-          <div><div class="eyebrow" id="battle-eyebrow"></div><h1 id="battle-title"></h1><p id="battle-desc"></p></div>
-          <div class="round"><small id="battle-phase"></small><strong id="battle-turn"></strong><span id="battle-ready"></span></div>
-        </section>
-        <div class="play-layout h0-battle-layout">
-          <section class="battle-column" aria-label="战场">
-            <div class="board-toolbar">
-              <span id="board-hint"></span>
-              <div class="toolbar-btns">
-                <button id="bot-turn-btn" type="button" title="测试辅助：让机器人代打一个我方回合">机器人代打一回合（测试）</button>
-                <button id="threat-btn" type="button" aria-pressed="false">威胁范围 <kbd>T</kbd></button>
-              </div>
+      <main>
+        <!-- 战略视图 -->
+        <div id="strategy-view">
+          <div class="map-title">
+            <span class="eyebrow">卷一 · 乱世初起</span>
+            <h1>幽冀风云</h1>
+            <p>中平元年，黄巾四起。起兵涿郡，志在安民。</p>
+            <div class="map-title-line"><span></span><b>北地全图</b><span></span></div>
+          </div>
+          <div class="h0-layout">
+            <div class="h0-main">
+              <section class="panel map-panel">
+                <div class="world-map h0-map" id="world-map" aria-label="三城地图">
+                  <div id="city-labels"></div>
+                </div>
+                <div class="map-legend">
+                  <span class="liu"><i></i>刘备军</span><span class="yellow"><i></i>黄巾军</span
+                  ><span>城池连线为行军道路</span>
+                </div>
+              </section>
+              <section class="panel map-drawer officers-drawer" id="officers-drawer" hidden>
+                <div class="drawer-heading">
+                  <div>
+                    <span class="eyebrow">OFFICERS</span>
+                    <h2>麾下将才</h2>
+                  </div>
+                  <button
+                    class="icon-button"
+                    data-close-drawer
+                    aria-label="关闭武将面板"
+                    data-icon="close"
+                  ></button>
+                </div>
+                <div id="officer-grid" class="officer-grid"></div>
+                <div id="recruit-track" class="recruit-track"></div>
+              </section>
             </div>
-            <div class="battle-stage">
-              <div class="board-scroll"><div class="board-surface" id="board-surface"><div id="board" class="board" role="group" aria-label="战术棋盘"></div></div></div>
-              <div id="battle-fx" aria-hidden="true"></div>
+            <aside class="h0-side">
+              <section class="panel command-panel map-drawer" id="command-drawer" hidden>
+                <div class="drawer-heading">
+                  <div>
+                    <span class="eyebrow">COUNCIL</span>
+                    <h2 id="command-title">治城理政</h2>
+                  </div>
+                  <button
+                    class="icon-button"
+                    data-close-drawer
+                    aria-label="关闭政令面板"
+                    data-icon="close"
+                  ></button>
+                </div>
+                <p class="form-hint" id="active-battle-note" hidden>军队正在作战，返回战场完成任务后可继续发令。</p>
+                <div class="panel-heading">
+                  <span>本月政令</span
+                  ><select id="home-select" aria-label="发令城市"></select>
+                </div>
+                <nav class="h0-tabs" id="cmd-tabs" aria-label="政令类别">
+                  <button type="button" data-tab="interior">内政</button>
+                  <button type="button" data-tab="military">军事</button>
+                  <button type="button" data-tab="academy">学堂</button>
+                  <button type="button" data-tab="personnel">人事</button>
+                  <button type="button" data-tab="march" class="tab-march">出征 ⚔</button>
+                </nav>
+                <form id="command-form">
+                  <div id="command-fields"></div>
+                  <div id="command-preview" class="preview" aria-live="polite"></div>
+                  <div id="command-submit-wrap">
+                    <button class="primary wide" id="execute-btn" type="submit">执行命令</button>
+                  </div>
+                </form>
+              </section>
+
+              <section class="panel map-drawer" id="reports-drawer" hidden>
+                <div class="drawer-heading">
+                  <div>
+                    <span class="eyebrow">INTELLIGENCE</span>
+                    <h2>军国纪事</h2>
+                  </div>
+                  <button
+                    class="icon-button"
+                    data-close-drawer
+                    aria-label="关闭纪事面板"
+                    data-icon="close"
+                  ></button>
+                </div>
+                <div class="panel-heading">
+                  <span>军情与守备测算</span><span class="tiny">守备=兵×(1+训练/100+城防/200)</span>
+                </div>
+                <div id="warning-box"></div>
+                <div class="panel-heading">
+                  <span>军国纪事</span
+                  ><button id="export-log-btn" class="text-button" type="button">导出记录 ↓</button>
+                </div>
+                <div id="campaign-log" class="log h0-log" role="log" aria-live="polite"></div>
+              </section>
+              <section class="panel map-drawer" id="overview-drawer" hidden>
+                <div class="drawer-heading">
+                  <div>
+                    <span class="eyebrow">YOUR DOMAIN</span>
+                    <h2>势力总览</h2>
+                  </div>
+                  <button
+                    class="icon-button"
+                    data-close-drawer
+                    aria-label="关闭势力面板"
+                    data-icon="close"
+                  ></button>
+                </div>
+                <section class="empire-bar" id="empire-bar" aria-label="势力概况"></section>
+                <section id="goal-banner" class="goal-banner" aria-live="polite"></section>
+              </section>
+            </aside>
+          </div>
+          <section class="quest-card" id="quest-card" aria-label="战役目标"></section>
+          <section class="city-card" id="city-card" aria-label="选中城池">
+            <div id="city-detail" class="city-detail"></div>
+          </section>
+          <div class="map-tools" aria-label="地图控制">
+            <button
+              class="icon-button"
+              data-map-control="in"
+              title="放大地图"
+              aria-label="放大地图"
+              data-icon="plus"
+            ></button
+            ><button
+              class="icon-button"
+              data-map-control="out"
+              title="缩小地图"
+              aria-label="缩小地图"
+              data-icon="minus"
+            ></button
+            ><span></span
+            ><button
+              class="icon-button"
+              data-map-control="reset"
+              title="复位地图"
+              aria-label="复位地图"
+              data-icon="focus"
+            ></button>
+          </div>
+          <div class="compass" aria-hidden="true"><span>北</span><i></i><small>N</small></div>
+          <div class="map-instructions">
+            <span data-icon="mouse"></span>拖动平移<span class="instruction-divider"></span>滚轮缩放<span
+              class="instruction-divider"
+            ></span
+            >点击城池查看
+          </div>
+          <div class="region-caption" aria-hidden="true">幽 州<small>燕赵之地 · 英雄起处</small></div>
+          <div class="river-caption" aria-hidden="true">漳水</div>
+          <nav class="command-dock" aria-label="战略功能">
+            <button class="dock-item current" data-dock="map" aria-pressed="true">
+              <span data-icon="map"></span><b>天下</b>
+            </button>
+            <button class="dock-item" data-dock="interior" aria-pressed="false">
+              <span data-icon="city"></span><b>内政</b>
+            </button>
+            <button class="dock-item" data-dock="military" aria-pressed="false">
+              <span data-icon="shield"></span><b>军事</b>
+            </button>
+            <button class="dock-item" data-dock="officers" aria-pressed="false">
+              <span data-icon="officers"></span><b>武将</b>
+            </button>
+            <button class="dock-item" data-dock="academy" aria-pressed="false">
+              <span data-icon="academy"></span><b>学堂</b>
+            </button>
+            <button class="dock-item" data-dock="personnel" aria-pressed="false">
+              <span data-icon="search"></span><b>访贤</b>
+            </button>
+            <button class="dock-item" data-dock="reports" aria-pressed="false">
+              <span data-icon="scroll"></span><b>纪事</b><i id="report-dot" hidden></i>
+            </button>
+            <span class="dock-divider"></span>
+            <button class="dock-item dock-march" data-dock="march" aria-pressed="false">
+              <span data-icon="swords"></span><b>出征</b>
+            </button>
+          </nav>
+          <div class="month-controls">
+            <button
+              id="undo-btn"
+              class="icon-button"
+              type="button"
+              title="回退一步 Z"
+              aria-label="回退一步"
+              data-icon="undo"
+            ></button
+            ><button id="resume-battle-btn" class="primary" type="button" hidden>返回战场 →</button
+            ><button id="month-btn" class="month-button" type="button">进入下月 →</button>
+          </div>
+          <div id="next-hint" class="visually-hidden"></div>
+        </div>
+
+        <!-- 战斗视图 -->
+        <div id="battle-view" hidden>
+          <section class="mission-bar h0-battle-bar">
+            <div>
+              <div class="eyebrow" id="battle-eyebrow"></div>
+              <h1 id="battle-title"></h1>
+              <p id="battle-desc"></p>
             </div>
-            <div class="terrain-legend h0-legend">
-              <span><i class="plain"></i>平原</span><span><i class="forest"></i>林地防+15%(骑兵禁入)</span><span><i class="high"></i>高地防+20%(骑兵禁入,弩射程+1)</span>
-              <span><i class="city"></i>城池防+30%</span><span><i class="ford"></i>浅滩防−15%</span><span><i class="wall"></i>城墙(阻移动不阻射击)</span><span><i class="gate"></i>城门(驻守计破门)</span>
-            </div>
-            <div class="squad" id="battle-squad"></div>
-            <div class="battle-footer">
-              <span id="foot-tip">选将 → 蓝格移动 → 右侧选招 → 点目标；Z 回退一步（敌相位算一步）</span>
-              <div>
-                <button id="battle-undo" type="button">回退一步 <kbd>Z</kbd></button>
-                <button id="retry-btn" type="button">重试本战</button>
-                <button id="retreat-btn" type="button">主动撤军</button>
-                <button id="end-turn-btn" class="primary" type="button">结束回合 ↗</button>
-              </div>
+            <div class="round">
+              <small id="battle-phase"></small><strong id="battle-turn"></strong><span id="battle-ready"></span>
             </div>
           </section>
-          <aside>
-            <section class="panel objectives"><div class="panel-heading"><span>战场目标与敌情</span><span class="tiny">OBJECTIVES</span></div><div id="battle-objectives"></div><details class="rule-details"><summary>战术提示与快捷键</summary><div class="intel" id="battle-intel"></div></details></section>
-            <section class="panel unit-panel" id="battle-unit-panel"></section>
-            <section class="panel log-panel"><div class="panel-heading"><span>战报</span><span class="tiny" id="potion-label"></span></div><div id="battle-log" class="log h0-log" role="log" aria-live="polite"></div></section>
-          </aside>
+          <div class="play-layout h0-battle-layout">
+            <section class="battle-column" aria-label="战场">
+              <div class="board-toolbar">
+                <span id="board-hint"></span>
+                <div class="toolbar-btns">
+                  <button id="bot-turn-btn" type="button" title="测试辅助：让机器人代打一个我方回合">
+                    机器人代打一回合（测试）
+                  </button>
+                  <button id="threat-btn" type="button" aria-pressed="false">威胁范围 <kbd>T</kbd></button>
+                </div>
+              </div>
+              <div class="battle-stage">
+                <div class="board-scroll">
+                  <div class="board-surface" id="board-surface">
+                    <div id="board" class="board" role="group" aria-label="战术棋盘"></div>
+                  </div>
+                </div>
+                <div id="battle-fx" aria-hidden="true"></div>
+              </div>
+              <div class="terrain-legend h0-legend">
+                <span><i class="plain"></i>平原</span><span><i class="forest"></i>林地防+15%(骑兵禁入)</span
+                ><span><i class="high"></i>高地防+20%(骑兵禁入,弩射程+1)</span>
+                <span><i class="city"></i>城池防+30%</span><span><i class="ford"></i>浅滩防−15%</span
+                ><span><i class="wall"></i>城墙(阻移动不阻射击)</span
+                ><span><i class="gate"></i>城门(驻守计破门)</span>
+              </div>
+              <div class="squad" id="battle-squad"></div>
+              <div class="battle-footer">
+                <span id="foot-tip">选将 → 蓝格移动 → 右侧选招 → 点目标；Z 回退一步（敌相位算一步）</span>
+                <div>
+                  <button id="battle-undo" type="button">回退一步 <kbd>Z</kbd></button>
+                  <button id="retry-btn" type="button">重试本战</button>
+                  <button id="retreat-btn" type="button">主动撤军</button>
+                  <button id="end-turn-btn" class="primary" type="button">结束回合 ↗</button>
+                </div>
+              </div>
+            </section>
+            <aside>
+              <section class="panel objectives">
+                <div class="panel-heading"><span>战场目标与敌情</span><span class="tiny">OBJECTIVES</span></div>
+                <div id="battle-objectives"></div>
+                <details class="rule-details">
+                  <summary>战术提示与快捷键</summary>
+                  <div class="intel" id="battle-intel"></div>
+                </details>
+              </section>
+              <section class="panel unit-panel" id="battle-unit-panel"></section>
+              <section class="panel log-panel">
+                <div class="panel-heading"><span>战报</span><span class="tiny" id="potion-label"></span></div>
+                <div id="battle-log" class="log h0-log" role="log" aria-live="polite"></div>
+              </section>
+            </aside>
+          </div>
         </div>
-      </div>
-    </main>
+      </main>
 
-    <footer class="page-footer">
-      <span>汉末风暴 · 立志篇　0.4.0</span>
-      <span><a href="./tactics.html">战术试演 0.1 ↗</a>　<a href="./campaign.html">八城原型 0.2 ↗</a></span>
-    </footer>
-  </div>
+      <footer class="page-footer">
+        <span>汉末风暴 · 立志篇　0.4.0</span>
+        <span><a href="./tactics.html">战术试演 0.1 ↗</a>　<a href="./campaign.html">八城原型 0.2 ↗</a></span>
+      </footer>
+    </div>
 
-  <div id="toast" role="status"></div>
-  <dialog id="modal"></dialog>
-  <input type="file" id="import-file" accept="application/json,.json" hidden>
-</body>
+    <div id="toast" role="status"></div>
+    <dialog id="modal"></dialog>
+    <input type="file" id="import-file" accept="application/json,.json" hidden />
+  </body>
 </html>

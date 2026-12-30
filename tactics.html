@@ -1,50 +1,86 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111b1b">
-  <title>汉末风暴 · 战术试演</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./src/styles/base.css">
-  <link rel="stylesheet" href="./src/styles/legacy-relief.css">
-  <script type="module" src="./src/legacy/app.ts"></script>
-</head>
-<body>
-  <div class="app">
-    <header class="topbar">
-      <a class="brand" href="./"><span class="seal">汉</span><span>汉末风暴<small>立志篇 · 战术试演</small></span></a>
-      <nav aria-label="工具"><a class="quiet" href="play.html">返回主战役</a>
-        <a class="quiet" href="campaign.html">群雄战略 ↗</a>
-        <button id="view-mode" class="quiet" type="button">俯瞰视角</button>
-        <button id="help" class="quiet">玩法说明 <kbd>?</kbd></button>
-        <button id="restart" class="quiet">重开本关</button>
-      </nav>
-    </header>
-    <main>
-      <section class="mission-bar">
-        <div><div class="eyebrow" id="chapter"></div><h1 id="mission-title"></h1><p id="mission-desc"></p></div>
-        <div class="round"><small id="phase"></small><strong id="turn"></strong><span id="ready-count"></span></div>
-      </section>
-      <div class="play-layout">
-        <section class="battle-column" aria-label="战场">
-          <div class="board-toolbar"><span id="board-hint"></span><button id="threat" aria-pressed="false">显示威胁 <kbd>T</kbd></button></div>
-          <div class="board-scroll"><div class="board-surface" id="board-surface"><div id="board" class="board" role="group" aria-label="战术棋盘"></div></div></div>
-          <div class="terrain-legend"><span><i class="plain"></i>平原</span><span><i class="forest"></i>林地 · 防御+15%</span><span><i class="high"></i>高地 · 弩射程+1</span><span><i class="city"></i>城池 · 防御+30%</span><span><i class="ford"></i>浅滩 · 防御−15%</span><span class="key-legend">蓝框 可移动　红框 可攻击</span></div>
-          <div class="squad" id="squad" aria-label="我方队伍"></div>
-          <div class="battle-footer"><span id="foot-tip">选择武将 → 移动 → 选择行动 → 点击目标</span><div><button id="undo">回退一步 <kbd>Z</kbd></button><button id="end-turn" class="primary">结束回合 <span>↗</span></button></div></div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111b1b" />
+    <title>汉末风暴 · 战术试演</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/styles/base.css" />
+    <link rel="stylesheet" href="./src/styles/legacy-relief.css" />
+    <script type="module" src="./src/legacy/app.ts"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <a class="brand" href="./"
+          ><span class="seal">汉</span><span>汉末风暴<small>立志篇 · 战术试演</small></span></a
+        >
+        <nav aria-label="工具">
+          <a class="quiet" href="play.html">返回主战役</a>
+          <a class="quiet" href="campaign.html">群雄战略 ↗</a>
+          <button id="view-mode" class="quiet" type="button">俯瞰视角</button>
+          <button id="help" class="quiet">玩法说明 <kbd>?</kbd></button>
+          <button id="restart" class="quiet">重开本关</button>
+        </nav>
+      </header>
+      <main>
+        <section class="mission-bar">
+          <div>
+            <div class="eyebrow" id="chapter"></div>
+            <h1 id="mission-title"></h1>
+            <p id="mission-desc"></p>
+          </div>
+          <div class="round">
+            <small id="phase"></small><strong id="turn"></strong><span id="ready-count"></span>
+          </div>
         </section>
-        <aside>
-          <section class="panel objectives"><div class="panel-heading"><span>战场目标</span><span class="tiny">OBJECTIVES</span></div><div id="objectives"></div><div class="intel" id="intel"></div></section>
-          <section class="panel unit-panel" id="unit-panel"></section>
-          <section class="panel log-panel"><div class="panel-heading"><span>战报</span><button id="export" class="text-button">导出记录 ↓</button></div><div id="log" class="log" role="log" aria-live="polite"></div></section>
-        </aside>
-      </div>
-    </main>
-    <footer class="page-footer"><span>无随机暴击 · 自由行动顺序 · 可随时回退</span><span>先试一局，再决定这套战棋是否值得做大。</span></footer>
-  </div>
-  <div id="mobile-actions" class="mobile-actions" aria-label="快捷行动"><div id="quick-label"></div><div id="quick-buttons"></div></div>
-  <div id="toast" role="status"></div>
-  <dialog id="modal"></dialog>
-</body>
+        <div class="play-layout">
+          <section class="battle-column" aria-label="战场">
+            <div class="board-toolbar">
+              <span id="board-hint"></span><button id="threat" aria-pressed="false">显示威胁 <kbd>T</kbd></button>
+            </div>
+            <div class="board-scroll">
+              <div class="board-surface" id="board-surface">
+                <div id="board" class="board" role="group" aria-label="战术棋盘"></div>
+              </div>
+            </div>
+            <div class="terrain-legend">
+              <span><i class="plain"></i>平原</span><span><i class="forest"></i>林地 · 防御+15%</span
+              ><span><i class="high"></i>高地 · 弩射程+1</span><span><i class="city"></i>城池 · 防御+30%</span
+              ><span><i class="ford"></i>浅滩 · 防御−15%</span
+              ><span class="key-legend">蓝框 可移动　红框 可攻击</span>
+            </div>
+            <div class="squad" id="squad" aria-label="我方队伍"></div>
+            <div class="battle-footer">
+              <span id="foot-tip">选择武将 → 移动 → 选择行动 → 点击目标</span>
+              <div>
+                <button id="undo">回退一步 <kbd>Z</kbd></button
+                ><button id="end-turn" class="primary">结束回合 <span>↗</span></button>
+              </div>
+            </div>
+          </section>
+          <aside>
+            <section class="panel objectives">
+              <div class="panel-heading"><span>战场目标</span><span class="tiny">OBJECTIVES</span></div>
+              <div id="objectives"></div>
+              <div class="intel" id="intel"></div>
+            </section>
+            <section class="panel unit-panel" id="unit-panel"></section>
+            <section class="panel log-panel">
+              <div class="panel-heading">
+                <span>战报</span><button id="export" class="text-button">导出记录 ↓</button>
+              </div>
+              <div id="log" class="log" role="log" aria-live="polite"></div>
+            </section>
+          </aside>
+        </div>
+      </main>
+      <footer class="page-footer">
+        <span>无随机暴击 · 自由行动顺序 · 可随时回退</span><span>先试一局，再决定这套战棋是否值得做大。</span>
+      </footer>
+    </div>
+    <div id="toast" role="status"></div>
+    <dialog id="modal"></dialog>
+  </body>
 </html>

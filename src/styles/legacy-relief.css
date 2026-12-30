@@ -1,30 +1,148 @@
-.relief { display:block; position:absolute; inset:0; width:100%; height:100%; }
-#city-labels { position:absolute; inset:0; pointer-events:none; }
-#city-labels button { pointer-events:auto; }
-.board-surface { position:relative; min-width:calc(var(--cols)*34px); flex:none; width:min(100%,calc((100dvh - 325px)*var(--cols)/var(--rows)/.81)); }
-.board-surface .relief { pointer-events:none; }
-.board-surface .board { position:relative; width:100%; min-width:0; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); }
-.board-surface .tile { aspect-ratio:1/.81; }
-.is-3d .tile { background:transparent; border:0; box-shadow:inset -1px -1px #20352245; overflow:visible; }
-.is-3d .tile.movable { box-shadow:inset 0 0 0 1.5px #337c91; background:#387caa25; }
-.is-3d .tile.targetable { box-shadow:inset 0 0 0 2px #c54a2b; background:#cc381233; }
-.is-3d .tile.selected { box-shadow:inset 0 0 0 2px #fff1b6; background:#ffeb8126; }
-.is-3d .tile:hover { box-shadow:inset 0 0 0 2px #fff1b6; background:#ffeb8126; }
-.is-3d .terrain-mark,.is-3d svg:not(.ui-icon) { display:none; }
-.is-3d .piece { width:100%; height:100%; position:absolute; inset:0; background:none; border:0; box-shadow:none; }
-.is-3d .piece-glyph { position:absolute; left:1px; bottom:7%; display:grid; place-items:center; background:#123e3cf0; border:1px solid #cfdab3; border-radius:3px; color:white; font:600 clamp(10px,1vw,14px) 'Songti SC',serif; padding:1px 3px; }
-.is-3d .enemy .piece-glyph { background:#782d1f; border-color:#f6c090; }
-.is-3d .piece .hp-track { left:27%; bottom:1px; height:4px; width:62%; }
-.is-3d .ready-dot { top:3px; left:auto; right:3px; }
-.is-3d .map-city { left:var(--city-x)!important; top:calc(var(--city-y) + 7%)!important; min-width:70px; padding:7px 10px; background:#203d30ed; transform:translate(-50%,0); border:1px solid #d7c18b; }
-.is-3d .map-city.yellow { background:#59482ced; }
-.is-3d .map-city.han { background:#2e445aed; }
-.is-3d .map-city b { font-size:16px; }
-.is-3d .map-city small { font-size:8px; }
-.campaign-app .world-map { height:440px; }
-.siege-panel .board-surface { width:100%; min-width:calc(var(--cols)*30px); }
-.siege-panel .board-surface .board { width:100%; min-width:0; }
-.viewport-error { position:absolute; z-index:10; inset:12%; padding:24px; display:grid; place-content:center; text-align:center; background:#17382def; border:1px solid #d7bf83; color:#e8dab2; }
-.viewport-error p { font-size:12px; }
-.viewport-error button { justify-self:center; }
-@media(max-width:850px) { .board-surface { width:100%; min-width:calc(var(--cols)*34px); }.campaign-app .world-map { height:400px; } }
+.relief {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#city-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#city-labels button {
+  pointer-events: auto;
+}
+.board-surface {
+  position: relative;
+  min-width: calc(var(--cols) * 34px);
+  flex: none;
+  width: min(100%, calc((100dvh - 325px) * var(--cols) / var(--rows) / 0.81));
+}
+.board-surface .relief {
+  pointer-events: none;
+}
+.board-surface .board {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+}
+.board-surface .tile {
+  aspect-ratio: 1/0.81;
+}
+.is-3d .tile {
+  background: transparent;
+  border: 0;
+  box-shadow: inset -1px -1px #20352245;
+  overflow: visible;
+}
+.is-3d .tile.movable {
+  box-shadow: inset 0 0 0 1.5px #337c91;
+  background: #387caa25;
+}
+.is-3d .tile.targetable {
+  box-shadow: inset 0 0 0 2px #c54a2b;
+  background: #cc381233;
+}
+.is-3d .tile.selected {
+  box-shadow: inset 0 0 0 2px #fff1b6;
+  background: #ffeb8126;
+}
+.is-3d .tile:hover {
+  box-shadow: inset 0 0 0 2px #fff1b6;
+  background: #ffeb8126;
+}
+.is-3d .terrain-mark,
+.is-3d svg:not(.ui-icon) {
+  display: none;
+}
+.is-3d .piece {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.is-3d .piece-glyph {
+  position: absolute;
+  left: 1px;
+  bottom: 7%;
+  display: grid;
+  place-items: center;
+  background: #123e3cf0;
+  border: 1px solid #cfdab3;
+  border-radius: 3px;
+  color: white;
+  font:
+    600 clamp(10px, 1vw, 14px) 'Songti SC',
+    serif;
+  padding: 1px 3px;
+}
+.is-3d .enemy .piece-glyph {
+  background: #782d1f;
+  border-color: #f6c090;
+}
+.is-3d .piece .hp-track {
+  left: 27%;
+  bottom: 1px;
+  height: 4px;
+  width: 62%;
+}
+.is-3d .ready-dot {
+  top: 3px;
+  left: auto;
+  right: 3px;
+}
+.is-3d .map-city {
+  left: var(--city-x) !important;
+  top: calc(var(--city-y) + 7%) !important;
+  min-width: 70px;
+  padding: 7px 10px;
+  background: #203d30ed;
+  transform: translate(-50%, 0);
+  border: 1px solid #d7c18b;
+}
+.is-3d .map-city.yellow {
+  background: #59482ced;
+}
+.is-3d .map-city.han {
+  background: #2e445aed;
+}
+.is-3d .map-city b {
+  font-size: 16px;
+}
+.is-3d .map-city small {
+  font-size: 8px;
+}
+.campaign-app .world-map {
+  height: 440px;
+}
+.siege-panel .board-surface {
+  width: 100%;
+  min-width: calc(var(--cols) * 30px);
+}
+.siege-panel .board-surface .board {
+  width: 100%;
+  min-width: 0;
+}
+.viewport-error {
+  position: absolute;
+  z-index: 10;
+  inset: 12%;
+  padding: 24px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background: #17382def;
+  border: 1px solid #d7bf83;
+  color: #e8dab2;
+}
+.viewport-error p {
+  font-size: 12px;
+}
+.viewport-error button {
+  justify-self: center;
+}

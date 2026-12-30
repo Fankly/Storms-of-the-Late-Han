@@ -1,6 +1,6 @@
 /* 沙盘只表现状态，城池和棋格的 HTML 控件始终负责输入与键盘焦点。 */
 .h0-app {
-  min-width:1000px;
+  min-width:1280px;
   --line: #344641;
   --muted: #a0b4ad;
   --gold: #ebc582;
@@ -87,15 +87,10 @@
 .h0-app .battle-footer {flex-wrap:wrap}
 .h0-app .battle-footer>div {flex-wrap:wrap}
 .h0-app .check-item small {font-size:11px}
-@media (min-width: 991px) {
+
   .h0-app .play-layout {grid-template-columns:minmax(0,1fr) clamp(300px,25vw,385px);gap:18px}
-}
-@media (max-width:1180px) and (min-width:991px) {
-  .h0-app .empire-bar {grid-template-columns:repeat(6,1fr)}
-  .h0-app .empire-bar>div {padding:10px}
-  .h0-app .empire-bar em {font-size:10px}
-  .h0-app .h0-map {aspect-ratio:1.78}
-}
+
+
 
 .h0-app .board-surface {
   width:min(100%, max(640px,calc((100dvh - 315px) * var(--cols) / var(--rows) / .81)));

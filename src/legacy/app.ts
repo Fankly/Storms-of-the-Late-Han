@@ -122,7 +122,7 @@ function renderObjectives() {
 }
 function renderUnit() {
   const u = unit();
-  if (!u) { $('unit-panel').innerHTML = '<p class="empty">选择一名武将，查看兵力与行动。</p>'; $('quick-buttons').innerHTML = ''; $('quick-label').textContent = '选择一名武将'; return; }
+  if (!u) { $('unit-panel').innerHTML = '<p class="empty">选择一名武将，查看兵力与行动。</p>'; return; }
   const job = H.JOBS[u.job], isPlayer = u.side === 'player';
   let html = '<div class="unit-heading"><div class="portrait ' + u.side + '">' + (u.id === 'boss' ? '首' : u.name.slice(-1)) + '</div><div><span class="eyebrow">' + (isPlayer ? '我军 / ' : '敌军 / ') + job.name + '</span><h2>' + u.name + '<small>Lv.' + u.lv + '</small></h2></div></div>';
   html += '<div class="resource"><span>兵力</span><strong>' + u.hp + '<small> / ' + u.maxHp + '</small></strong><div><i style="width:' + (u.hp / u.maxHp * 100) + '%"></i></div></div><div class="unit-stats"><span>技力 <b>' + u.mp + '/' + u.maxMp + '</b></span><span>士气 <b>' + u.morale + '</b></span><span>移动 <b>' + H.movePoints(u) + '</b></span><span>射程 <b>' + H.range(state, u) + '</b></span></div>';
@@ -139,8 +139,6 @@ function renderUnit() {
     if (u.job === 'cart') html += '<div class="preview">接管阻碍：' + (H.captureBlockers(state, u).map(g => g.name).join('、') || '无，可相邻接管') + '</div>';
   }
   $('unit-panel').innerHTML = html;
-  $('quick-label').textContent = u.name + ' · ' + (u.side === 'enemy' ? '敌军情报' : u.retreat ? '可撤离1格' : u.acted ? '已行动' : mode === 'move' ? '选择蓝格移动' : H.SKILLS[mode].name + ' · 点高亮目标');
-  $('quick-buttons').innerHTML = [...$('unit-panel').querySelectorAll<HTMLButtonElement>('[data-action]')].map(b => '<button data-quick="' + b.dataset.action + '" class="' + b.className + '" ' + (b.disabled ? 'disabled' : '') + '>' + b.innerHTML + '</button>').join('');
   updatePreview();
 }
 function updatePreview() {
@@ -162,14 +160,13 @@ $('board').addEventListener('click', e => {
 for (const type of ['pointerover', 'focusin']) $('board').addEventListener(type, e => { const tile = eventButton(e,'[data-x]'); if (tile) { hover = { x: +tile.dataset.x!, y: +tile.dataset.y! }; updatePreview(); } });
 $('board').addEventListener('contextmenu', e => { e.preventDefault(); mode = 'move'; chargePoint = null; render(); });
 const onAction = (e:Event) => {
-  const button = eventButton(e,'[data-action], [data-quick]'); if (!button || !active()) return;
-  const action = (button.dataset.action || button.dataset.quick) as Skill|'move';
+  const button = eventButton(e,'[data-action]'); if (!button || !active()) return;
+  const action = button.dataset.action as Skill|'move';
   if (action!=='move' && H.SKILLS[action]?.type === 'self') { dispatch({ type: 'action', unit: selected, skill: action }); return; }
   mode = action; chargePoint = null; hover = null; render();
   if (action !== 'move' && action !== 'charge' && !actionTargets().length) toast('当前没有有效目标。可切回「移动」，或选择其他武将。');
 };
 $('unit-panel').addEventListener('click', onAction);
-$('quick-buttons').addEventListener('click', onAction);
 $('squad').addEventListener('click', e => { const b = eventButton(e,'[data-unit]'); if (b && !busy && H.alive(state.units.find(u => u.id === b.dataset.unit))) choose(b.dataset.unit!); });
 $('end-turn').onclick = () => dispatch({ type: 'end' }); $('undo').onclick = undo;
 $('threat').onclick = () => { showThreat = !showThreat; render(); };

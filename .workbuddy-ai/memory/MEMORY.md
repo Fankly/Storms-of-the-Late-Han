@@ -1,5 +1,11 @@
 # 项目长期记忆 · Storms of the Late Han
 
+## 用户固定要求（2026-12-30）
+- 只考虑 PC，后续目标为桌面客户端。禁止自行增加手机、平板布局、触屏手势或移动端验收。
+- 全项目游戏场景使用 Three.js，HTML/CSS 承担可访问的 UI。首页直接进入大地图，优先画面与可操作界面。
+- 当前工程使用 TypeScript + Vite + Three.js。开发约定写入根目录 AGENTS.md。
+- 当前桌面布局基线 1280×720，另验收 1440×900 与 1920×1080。此分辨率基线为实现选择。
+
 ## 项目定位
 汉末（184–220）回合制战棋 SRPG，融合《三国志英杰传》（兵种转职、地形士气、单挑、战役关卡）与《三国立志传1》（学堂养成、客栈招募、网状事件、Q 版诙谐）。中文文档。
 
@@ -19,4 +25,4 @@
 
 ## 目录
 - `docs/README.md` 为文档索引；`docs/09_待定问题与决策清单.md` 为待拍板项（D1–D15，当前版本 v0.5.1）。
-- 可玩入口：主测试版 H0 三城融合切片 `play.html`（0.3，`demo/h0/`：campaign/battle/autoplay/app，本机存档 key `han-h0-playtest-v1`，`npm test` 63 项全过）；`index.html`（战术0.1）与 `campaign.html`（八城0.2）为保留的旧独立实验。
+- 可玩入口为 index.html → play.html，主测试版 H0 三城融合切片 0.4.0。代码位于 src/core、src/simulation、src/render、src/ui，本机存档 key 为 han-h0-playtest-v1。81 项规则测试、9 项 PC 浏览器测试。tactics.html 与 campaign.html 为保留的独立试演，均使用共享 Three.js 渲染器。

@@ -148,34 +148,8 @@ body.in-battle .empire-bar, body.in-battle .goal-banner { display: none; }
 .preset-card h3 { margin: 0 0 8px; font: 17px "Songti SC", serif; color: var(--gold); }
 .preset-card p { font-size: 11px; color: var(--muted); margin: 0 0 12px; }
 
-@media (max-width: 1180px) {
-  .h0-layout { grid-template-columns: 1fr; }
-  .h0-side { grid-template-columns: 1fr 1fr; align-items: start; }
-  .h0-side .command-panel { grid-row: span 2; }
-  .empire-bar { grid-template-columns: repeat(3, 1fr); }
-}
-@media (max-width: 780px) {
-  .h0-side { grid-template-columns: 1fr; }
-  .officer-grid { grid-template-columns: 1fr; }
-  .stat-chips { grid-template-columns: repeat(3, 1fr); }
-  .h0-map { min-height: 260px; }
-  .h0-city-node { min-width: 112px; padding: 7px; }
-  .empire-bar { grid-template-columns: repeat(2, 1fr); }
-  .preset-grid, .modal-grid-2 { grid-template-columns: 1fr; }
-  .topbar { flex-wrap: wrap; height: auto; padding: 12px 0; gap: 8px; }
-  .topbar .brand { font-size: 18px; white-space: nowrap; letter-spacing: 2px; }
-  .topbar nav { width: 100%; overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; gap: 8px; padding-bottom: 4px; scrollbar-width: thin; }
-  .topbar nav .quiet { font-size: 11px; padding: 6px 8px; flex-shrink: 0; }
-  .topbar nav .prototype { display: none; }
-  .h0-map { min-height: 300px; }
-  .h0-city-node { min-width: 100px; padding: 7px 6px; }
-  .h0-city-node b { font-size: 16px; }
-  .h0-city-node[data-city="zhuo"] { left: 22% !important; top: 64% !important; }
-  .h0-city-node[data-city="pingyuan"] { left: 60% !important; top: 70% !important; }
-  .h0-city-node[data-city="ye"] { left: 74% !important; top: 22% !important; }
-  .panel-heading { flex-wrap: wrap; gap: 4px 8px; }
-  .panel-heading .tiny { letter-spacing: .5px; }
-}
+
+
 
 /* 规则随时可查，编成和实际损益放在第一层。 */
 .rule-details { margin: 10px 0; color: #b9c8c0; font-size: 12px; line-height: 1.7; }
@@ -238,34 +212,6 @@ dialog .warn-item.ok { border-color: #91c8ad; }
 @media (prefers-reduced-motion: reduce) {
   .hp-float, .skill-banner { animation: none; }
 }
-@media (max-width: 1180px) {
-  .h0-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .h0-app .topbar nav { gap: 6px; }
-  .h0-app .topbar .prototype { display: none; }
-}
-@media (max-width: 850px) {
-  .h0-app .play-layout { grid-template-columns: minmax(0, 1fr); }
-  .h0-app .battle-footer, .h0-app .battle-footer > div, .h0-app .board-toolbar, .h0-app .footer-bar > div { flex-wrap: wrap; }
-  .h0-app .terrain-legend::after { content: '可横向拖动棋盘'; }
-  .h0-app .page-footer { padding-bottom: 24px; }
-  #toast { bottom: 20px; }
-}
-@media (max-width: 780px) {
-  .h0-side { grid-template-columns: minmax(0, 1fr); }
-  .h0-app .topbar { height: auto; }
-  .h0-app .h0-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .h0-app .panel-heading { letter-spacing: normal; }
-  .h0-app .toolbar-btns { flex-wrap: wrap; }
-  .h0-app .battle-footer > div { margin: 0; width: 100%; }
-  .h0-app .battle-footer button { flex: auto; }
-  .h0-app .mission-bar h1 { font-size: 22px; letter-spacing: 1px; }
-  .h0-app .h0-map { min-height: 245px; }
-  .h0-app .h0-city-node { width: 34%; min-width: 0; padding: 6px 3px; }
-  .h0-app .h0-city-node[data-city="pingyuan"] { left: 63% !important; }
-  .h0-app .stat-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .h0-app .footer-bar > div:last-child { width: 100%; }
-  .h0-app .footer-bar > div:last-child button { flex: auto; font-size: 12px; padding: 10px 6px; }
-  .result-stat-table { font-size: 11px; }
-  .result-stat-table th, .result-stat-table td { padding: 6px 3px; }
-  .h0-app .march-tools button { font-size: 12px; }
-}
+
+
+
