@@ -1,4 +1,4 @@
-/* H0 融合切片战术引擎：方格相位、三主动装配、课程与修习、救援/截粮/攻城三任务。
+/* H0 融合切片战术引擎：方格相位、三主动装配、课程与修习、救援/截粮/攻城/守城。
  * 浏览器与 Node 共用；所有伤害确定、无随机暴击。 */
 (function (root) {
   'use strict';
@@ -14,14 +14,14 @@
   const SKILL_BOOK = {
     attack: { name: '普攻', cost: 0, type: 'damage', mult: 1, desc: '一次物理攻击；目标存活且在其射程内时反击一次。' },
     thrust: { name: '突刺', cost: 4, type: 'damage', mult: 1.15, desc: '115%伤害并推开1格；推离射程后不受反击，推不动则破绽（下次直接攻击受伤+15%）。' },
-    rally: { name: '激励', cost: 6, range: [1, 2], type: 'support', desc: '2格内一名友军士气+20（提高伤害）。可对自己使用。' },
+    rally: { name: '激励', cost: 6, range: [0, 2], type: 'support', desc: '2格内一名友军士气+20（提高伤害）。可对自己使用。' },
     charge: { name: '疾驰', cost: 6, type: 'charge', mult: .85, desc: '须未移动：移动+2后85%伤害且不受反击；先选落点再点相邻敌人。学骑术后可再移动。' },
     harass: { name: '牵制', cost: 6, range: [1, 2], type: 'control', desc: '2格内敌军士气−15并动摇：本回合无法反击、移动−1，且不计入护村/清醒护卫判定。' },
     volley: { name: '连射', cost: 6, type: 'damage', mult: .7, hits: 2, desc: '射程内两次70%伤害；整轮结束后目标至多反击一次，破绽只消耗一次。' },
     fire: { name: '焦热', cost: 8, range: [1, 2], type: 'spell', power: 260, desc: '2格策略攻击，不触发反击；林地伤害+20%。' },
     whirlpool: { name: '漩涡', cost: 10, range: [1, 2], type: 'spell', power: 300, desc: '2格策略攻击（可贴身），不触发反击；浅滩伤害+25%。' },
     ironwall: { name: '铁壁', cost: 6, type: 'self', desc: '须未移动：自身减伤40%，相邻友军减伤15%，至下次我方相位开始。' },
-    heal: { name: '治愈', cost: 10, range: [1, 2], type: 'support', desc: '恢复2格内一名友军兵力（180+智力×2）×0.76。可对自己使用。' },
+    heal: { name: '治愈', cost: 10, range: [0, 2], type: 'support', desc: '恢复2格内一名友军兵力（180+智力×2）×0.76。可对自己使用。' },
     guard: { name: '防御', cost: 0, type: 'self', desc: '结束行动：减伤30%、士气+5，持续至下次己方回合。' },
     potion: { name: '金创药', cost: 0, type: 'self', desc: '消耗全军共享药品1份，自身恢复300兵力（每场1份，不可复活）。' },
     interact: { name: '互动 / 接管', cost: 0, type: 'interact', desc: '相邻接管粮车：车旁不能有未动摇的敌护卫。消耗主动。' },
@@ -87,7 +87,7 @@
   };
 
   function createBattle(ticket, roster) {
-    // ticket: { battleId, kind: 'rescue'|'intercept'|'siege', from, to, commander, detachments, defenders, defense, training, morale, grainDelay, cityName }
+    // ticket: { battleId, kind: 'rescue'|'intercept'|'siege'|'defense', from, to, commander, detachments, defenders, defense, training, morale, grainDelay, cityName }
     // roster: map officerId -> persistent officer snapshot
     const kind = ticket.kind;
     const size = kind === 'rescue' ? [12, 9] : kind === 'intercept' ? [16, 12] : [14, 10];
@@ -101,7 +101,8 @@
       escort: kind === 'rescue' ? { x: 2, y: 4, targetX: 10, targetY: 4, orderUsed: false, missStreak: 0, everMissed: false, rescueHint: [] } : null,
     };
     const rect = (x1, y1, x2, y2, t) => { for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) s.map[y][x] = t; };
-    const starts = kind === 'rescue' ? [[1, 4], [1, 3], [1, 5]] : kind === 'intercept' ? [[2, 5], [3, 6], [2, 7]] : [[2, 3], [2, 5], [2, 7]];
+    const starts = kind === 'rescue' ? [[1, 4], [1, 3], [1, 5]] : kind === 'intercept' ? [[2, 5], [3, 6], [2, 7]] :
+      kind === 'defense' ? [[10, 4], [10, 5], [10, 3]] : [[2, 3], [2, 5], [2, 7]];
     ticket.detachments.forEach((d, i) => {
       const o = roster[d.officer], j = JOBS[o.job];
       const hp = Math.round(d.troops * (.6 + ticket.trainingFrom / 200));
@@ -152,14 +153,12 @@
       // 平原守城战：我方沿城内出生，张宝率军自西侧来攻。城墙阻移动不阻射击。
       rect(8, 0, 8, 9, 'wall'); s.map[5][8] = 'gate'; s.map[1][8] = 'gate'; s.map[4][11] = 'city';
       s.map[4][6] = 'high'; s.map[2][6] = 'forest'; s.map[2][7] = 'forest';
-      const startsDef = [[10, 4], [10, 5], [10, 3]];
-      s.units.filter(u => u.side === 'player').forEach((u, i) => { const p = startsDef[i] || startsDef[0]; u.x = p[0]; u.y = p[1]; });
       const zb = roster.zhangbaoStats || { str: 58, ldr: 64, int: 74, agi: 45 };
       const src = Math.max(600, ticket.sourceTroops || ticket.power || 1600);
       const totalHp = Math.max(900, Math.round(src * 0.55));
       const hpOf = r => Math.round(totalHp * r);
       const script = (id, name, job, x, y, hp, stats, ai, extra = {}) => s.units.push(makeUnit({ id, name, job, side: 'enemy', x, y, str: stats[0], ldr: stats[1], int: stats[2], agi: stats[3], lv: 3, hp, morale: 60, ai, ...extra }));
-      script('boss', '张宝', 'mage', 2, 5, hpOf(.45), [zb.str, zb.ldr, zb.int, 45], 'siegeBoss', { equipped: ['fire', 'heal'], formation: 'square', formationStats: FORMATIONS.square });
+      script('boss', '张宝', 'mage', 2, 5, totalHp - hpOf(.25) - 2 * hpOf(.15), [zb.str, zb.ldr, zb.int, 45], 'siegeBoss', { equipped: ['fire', 'heal'], formation: 'square', formationStats: FORMATIONS.square });
       script('siege-infantry', '登城材官', 'infantry', 3, 5, hpOf(.25), [50, 52, 28, 40], 'sieger', { equipped: ['thrust'], formation: 'square', formationStats: FORMATIONS.square });
       script('siege-rider', '突击轻骑', 'cavalry', 2, 3, hpOf(.15), [58, 46, 25, 52], 'sieger', { formation: 'fast', formationStats: FORMATIONS.fast });
       script('siege-archer', '压制弩手', 'archer', 3, 7, hpOf(.15), [50, 42, 30, 55], 'sieger', {});
@@ -207,6 +206,24 @@
     return { min: 1, max: 1 };
   }
   function skills(s, u) { return (u.equipped || []).filter(id => ALLOWED[u.job]?.includes(id) && SKILL_BOOK[id]); }
+  function volleyProfile(u) {
+    if (u.courseMods?.archery === 1) return { hits: 3, mult: .6 };
+    const trained = (u.courseLv?.archery ?? u.courses?.archery?.level ?? 0) >= 1;
+    return { hits: SKILL_BOOK.volley.hits, mult: trained ? .8 : SKILL_BOOK.volley.mult };
+  }
+  function skillDescription(u, skill) {
+    if (!u || !SKILL_BOOK[skill]) return '';
+    if (skill === 'volley') {
+      const shot = volleyProfile(u);
+      return (u.courseMods?.archery === 1 ? '箭雨 · ' : u.courseMods?.archery === 2 ? '穿云 · 最大射程+1，' : '') +
+        '连射' + shot.hits + '段，每段' + Math.round(shot.mult * 100) + '%伤害。目标至多反击一次。';
+    }
+    if (skill === 'heal') return (u.courseMods?.strategy === 2 ? '回春 · 治愈量+40%。' : '') +
+      '为自己或2格内友军恢复最多' + healAmount(u) + '兵力。';
+    if (skill === 'fire' && u.courseMods?.strategy === 1) return '烈火 · 焦热伤害+25%。' + SKILL_BOOK.fire.desc;
+    if (skill === 'charge' && u.courseMods?.riding === 1) return SKILL_BOOK.charge.desc.replace('85%', '95%');
+    return SKILL_BOOK[skill].desc;
+  }
   function targets(s, u, skill = 'attack') {
     const sk = SKILL_BOOK[skill]; if (!sk) return [];
     if (sk.type === 'self') return [u];
@@ -236,8 +253,7 @@
     const def = target.job === 'cart' ? 0 : ((target.ldr * .8 + target.lv) * JOBS[target.job].def + 8) * (1 + TERRAINS[terrain(s, target)].defense);
     const breach = target.breach ? (target.breachMult || 1.15) : 1;
     const skillMult = skill === 'charge' && a.courseMods?.riding === 1 ? .95 :
-      skill === 'volley' && a.courseMods?.archery === 1 ? .6 : // 射术修习①「箭雨」：三连射，每段60%
-      skill === 'volley' && (a.courseLv?.archery || 0) >= 1 ? .8 : (sk.mult ?? 1); // 射术首课：连射每段70%→80%
+      skill === 'volley' ? volleyProfile(a).mult : (sk.mult ?? 1);
     return Math.max(1, Math.round(Math.max(atk * .6, atk * 4.5 - def * 2) * (multOverride ?? skillMult) * breach * matchup(a, target) * (1 + (a.craft ?? 20) * .002) * morale * mitigation(s, target) * (a.formationStats?.attack || 1) * (target.formationStats?.incoming || 1)));
   }
   function canCounter(s, defender, attacker) {
@@ -288,7 +304,7 @@
     const sk = SKILL_BOOK[skill];
     // 破绽由下一次直接攻击消耗，多段攻击整轮合计只吃一次
     if (b.breach) b.breachMult = a.courseMods?.short === 2 && skill === 'thrust' ? 1.2 : 1.15;
-    const hits = skill === 'volley' && a.courseMods?.archery === 1 ? 3 : (sk.hits || 1);
+    const hits = skill === 'volley' ? volleyProfile(a).hits : (sk.hits || 1);
     for (let n = 0; n < hits && alive(b); n++) hurt(s, a, b, damage(s, a, b, skill), sk.name, sk.type !== 'spell');
     if (sk.type === 'damage') { b.breach = false; delete b.breachMult; }
     if (alive(b) && skill === 'thrust') {
@@ -420,10 +436,24 @@
 
   function B_isWithinHome(u, p) { return u.home ? dist(p, u.home) <= 4 : true; }
 
+  function siegeObjective(u) {
+    if (u.x >= 8) return { x: 11, y: 4 }; // 踏上城门后应继续向城内推进。
+    return { x: 8, y: u.y < 3 ? 1 : 5 };
+  }
+
   function enemyAct(s, u) {
     if (!alive(u) || s.status !== 'playing') return;
     const players = living(s).filter(p => p.side === 'player');
     if (!players.length) { finishAction(s, u); return; }
+    if (s.kind === 'defense') {
+      // 已占城的敌军不会离开。守军全部远离城池时，能进城就直接夺城。
+      const city = { x: 11, y: 4 };
+      if (dist(u, city) === 0) { finishAction(s, u); return; }
+      if (!players.some(p => dist(p, city) <= 1) && reachable(s, u).has(key(city.x, city.y))) {
+        Object.assign(u, city); log(s, u.name + '抢占了无人掩护的城池！', 'bad');
+        finishAction(s, u); return;
+      }
+    }
     if (u.ai === 'boss') {
       // 张宝不出内城；危急自愈，平时优先焦热远程压制（不触发反击）
       if (u.hp < u.maxHp * .45 && u.mp >= SKILL_BOOK.heal.cost && u.lastHealRound !== s.round - 1) {
@@ -446,8 +476,7 @@
         const fireTargets = u.mp >= SKILL_BOOK.fire.cost ? targets(s, u, 'fire') : [];
         if (fireTargets.length) { const pick = fireTargets.sort((a, b) => a.hp - b.hp)[0]; u.mp -= SKILL_BOOK.fire.cost; combat(s, u, pick, 'fire'); }
         else {
-          const obj = u.x >= 9 ? { x: 11, y: 4 } : [{ x: 8, y: 5 }, { x: 8, y: 1 }].sort((a, b) => dist(a, u) - dist(b, u))[0];
-          const chosen = bestMove(s, u, obj);
+          const chosen = bestMove(s, u, siegeObjective(u));
           if (chosen) {
             if (chosen.p.cost > 0) { Object.assign(u, { x: chosen.p.x, y: chosen.p.y }); log(s, u.name + '督军推进至（' + (u.x + 1) + ',' + (u.y + 1) + '）。'); }
             if (chosen.target && alive(chosen.target)) { if (chosen.skill === 'fire') u.mp -= SKILL_BOOK.fire.cost; combat(s, u, chosen.target, chosen.skill); }
@@ -482,7 +511,7 @@
       }
       finishAction(s, u); return;
     }
-    const siegeObj = u.ai === 'sieger' ? (u.x >= 9 ? { x: 11, y: 4 } : [{ x: 8, y: 5 }, { x: 8, y: 1 }].sort((a, b) => dist(a, u) - dist(b, u))[0]) : null;
+    const siegeObj = u.ai === 'sieger' ? siegeObjective(u) : null;
     const targetObj = u.ai === 'flank' && s.escort ? { x: s.escort.x, y: s.escort.y } : (u.ai === 'archer' && u.home ? u.home : null);
     let chosen;
     if (u.ai === 'archer' && targetObj) {
@@ -534,10 +563,15 @@
       const freeTile = s.reinforcement.tiles.find(t => !at(s, t.x, t.y));
       if (freeTile) {
         s.reinforcement.spawned = true; s.reinforcement.spawnRound = s.round;
+        s.reinforcement.actedFromRound = s.round + 1;
         s.units.push(makeUnit({ id: 'reinforce-1', name: '邺城轻骑援军', job: 'cavalry', side: 'enemy', x: freeTile.x, y: freeTile.y, str: 56, ldr: 44, int: 25, agi: 52, lv: 3, hp: 700, morale: 60, ai: 'normal', equipped: [] }));
         s.units[s.units.length - 1].noCounter = true;
         log(s, '邺城轻骑援军从（' + (freeTile.x + 1) + ',' + (freeTile.y + 1) + '）进场！到场相位不行动，第' + s.reinforcement.actedFromRound + '敌方相位起主动出手。', 'bad'); emitStep();
-      } else log(s, '援军入口被占，邺城援军顺延至下一敌方相位。', 'event');
+      } else {
+        s.reinforcement.plannedRound = s.round + 1;
+        s.reinforcement.actedFromRound = s.round + 2;
+        log(s, '援军入口被占，邺城援军顺延至下一敌方相位。', 'event');
+      }
     }
 
     for (const u of living(s).filter(x => x.side === 'enemy' && x.job !== 'cart')) {
@@ -614,7 +648,7 @@
       }
       if (u.ai === 'gate' && u.home && at(s, u.home.x, u.home.y)?.side === 'player') { /* 守军可能夺回 */ }
       for (const p of reachable(s, u).values()) {
-        const mock = { ...u, x: p.x, y: p.y }, r = rangeBounds(s, mock, 'attack');
+        const mock = { ...u, x: p.x, y: p.y }, r = rangeBounds(s, mock, u.ai === 'siegeBoss' && u.mp >= SKILL_BOOK.fire.cost ? 'fire' : 'attack');
         for (let y = Math.max(0, p.y - r.max); y <= Math.min(s.height - 1, p.y + r.max); y++) for (let x = Math.max(0, p.x - r.max); x <= Math.min(s.width - 1, p.x + r.max); x++) {
           const d = Math.abs(x - p.x) + Math.abs(y - p.y); if (d >= r.min && d <= r.max) area.add(key(x, y));
         }
@@ -625,7 +659,7 @@
 
   root.HanH0Battle = {
     JOBS, SKILL_BOOK, ALLOWED, TERRAINS, FORMATIONS, createBattle, command, reachable, terrain, at, alive, living, dist, key,
-    movePoints, moveCost, skills, targets, rangeBounds, damage, preview, captureBlockers, threat, clone, levelFromExp, cartStopPreview, isGate,
+    movePoints, moveCost, skills, skillDescription, volleyProfile, targets, rangeBounds, damage, preview, captureBlockers, threat, clone, levelFromExp, cartStopPreview, isGate,
   };
   if (typeof module !== 'undefined') module.exports = root.HanH0Battle;
 })(globalThis);

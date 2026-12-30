@@ -83,11 +83,11 @@
     if (posList.length > 22) posList = posList.slice(0, 22);
 
     for (const p of posList) {
-      if (p.cost > 0 && u.acted) continue;
+      if (p.cost > 0 && (u.acted || u.moved)) continue;
       const moveCmd = p.cost > 0 ? [{ type: 'move', unit: u.id, x: p.x, y: p.y }] : [];
       if (!u.acted) {
         for (const sk of equipped) {
-          if (sk === 'charge' && p.cost > 0) continue;
+          if (sk === 'charge') continue; // 疾驰单独枚举落点，不再重复跑每个普通移动候选。
           const skDef = SKILL_BOOK[sk]; if (!skDef || u.mp < skDef.cost) continue;
           if (sk === 'ironwall' && (u.moved || p.cost > 0)) continue;
           if (sk === 'potion' && u.hp >= u.maxHp) continue;
@@ -97,7 +97,7 @@
           const vmock = vstate.units.find(x => x.id === u.id);
           for (const t of B.targets(vstate, vmock, sk)) pushPlan([...moveCmd, { type: 'action', unit: u.id, skill: sk, target: t.id }]);
         }
-        if (!u.moved && B.skills(s, u).includes('charge') && u.mp >= SKILL_BOOK.charge.cost) {
+        if (!p.cost && !u.moved && B.skills(s, u).includes('charge') && u.mp >= SKILL_BOOK.charge.cost) {
           for (const cp of B.reachable(s, u, B.movePoints(u) + 2).values()) {
             const vstate = { ...s, units: s.units.map(x => x.id === u.id ? { ...x, x: cp.x, y: cp.y } : x) };
             const vmock = vstate.units.find(x => x.id === u.id);
@@ -151,14 +151,12 @@
   function autoBattle(initial) {
     let s = B.clone(initial), steps = 0;
     const baseEnemyHp = enemyHpTotal(s);
-    const history = [];
     while (s.status === 'playing' && steps < 160) {
       steps++;
       const r = stepPlayer(s, baseEnemyHp);
       if (r.progressed) { s = r.state; continue; }
-      const beforeRound = s.round, logLen = s.log.length;
+      const beforeRound = s.round;
       s = B.command(s, { type: 'end' });
-      history.push({ round: beforeRound, endLog: s.log.slice(logLen).map(l => l.message) });
       if (s.round === beforeRound && s.status === 'playing') break;
     }
     s._replayStats = { endRound: s.round, hpRatio: playerHpTotal(s) / Math.max(1, initial.units.filter(u => u.side === 'player').reduce((a, u) => a + u.hp, 0)), steps };
@@ -166,7 +164,7 @@
   }
 
   // 战内“机器人代打一回合”：代打当前我方相位并结束我方回合（敌方相位用 emit 逐帧回调）
-  function autoPlayerPhase(initial, emit) {
+  function autoPlayerPhase(initial, emit, onPlayerStep) {
     let s = B.clone(initial);
     if (s.status !== 'playing' || s.phase !== 'player') return s;
     const baseEnemyHp = enemyHpTotal(s);
@@ -175,6 +173,7 @@
       const r = stepPlayer(s, baseEnemyHp);
       if (!r.progressed) break;
       s = r.state;
+      if (onPlayerStep) onPlayerStep(B.clone(s));
     }
     s.botAssisted = true;
     if (s.status === 'playing' && s.phase === 'player') s = B.command(s, { type: 'end' }, emit);
@@ -189,6 +188,77 @@
     return { state: s, tactical: fought, report: s.lastReport };
   }
 
-  root.HanH0Auto = { autoBattle, autoPlayerPhase, launchAndFight, evalState };
+  const TEMPLATES = {
+    heavy: { name: '重兵稳扎', count: 3, troops: 1500, order: ['liu', 'guan', 'zhang', 'tian', 'jian', 'cui'] },
+    balanced: { name: '均衡双线', count: 3, troops: 1200, order: ['liu', 'guan', 'cui', 'jian', 'zhang', 'tian'] },
+    light: { name: '轻兵速攻', count: 2, troops: 700, order: ['guan', 'zhang', 'liu', 'jian', 'tian', 'cui'] },
+  };
+
+  // 仅生成编成建议。学过的阵形、仍可行动的武将、城内兵粮决定实际可填入的队伍。
+  function marchTemplate(state, city, kind, key) {
+    const def = TEMPLATES[key], home = C.getCity(state, city);
+    const mission = C.missionOptions(state, city).find(m => m.kind === kind);
+    if (!def || !mission?.open || state.activeBattle || state.status !== 'playing') throw new Error(mission?.reason || '当前无法编成。');
+    const order = kind === 'intercept' && key !== 'light' ? ['guan', 'zhang', ...def.order] : def.order;
+    const available = C.stationed(state, home).filter(o => !o.acted)
+      .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    if (!available.length) throw new Error('本城没有未行动的武将。');
+    const budget = Math.min(home.troops, home.food * 5);
+    const count = Math.min(def.count, available.length, Math.floor(budget / 500));
+    if (!count) throw new Error('至少需要 500 兵、100 粮才能编成一队。');
+    const detachments = available.slice(0, count).map(o => {
+      const preferred = o.id === 'guan' ? 'fast' : o.id === 'zhang' ? 'square' : 'fish';
+      const formation = key === 'light' && o.formations.includes(preferred) ? preferred : o.formation;
+      return { officer: o.id, troops: Math.min(C.capacity(o), def.troops, Math.floor(budget / count)), formation };
+    });
+    return { type: 'launch', city, kind, target: 'pingyuan', commander: detachments[0].officer, detachments };
+  }
+
+  function simulateMarch(state, launch) {
+    if (launch.type !== 'launch') throw new Error('请先选择出征任务。');
+    const { state: after, report, tactical } = launchAndFight(state, launch);
+    const home = C.getCity(after, launch.city);
+    const sent = report.detachments.reduce((n, d) => n + d.sent, 0);
+    const result = {
+      report, round: tactical.round, sent, foodCost: C.getCity(state, launch.city).food - home.food,
+      homeTroops: home.troops, orders: after.orders, available: C.stationed(after, home).filter(o => !o.acted).map(o => o.name),
+      counter: null,
+    };
+    if (report.won && report.kind === 'siege') {
+      // 让战役引擎处理敌城增长、军情锁定、驻粮和次月反攻，推演不额外下达政令。
+      const warned = C.command(after, { type: 'month' });
+      const warning = warned.warnings.find(w => w.kind === 'counterattack');
+      if (warning) {
+        const info = C.defenseInfo(warned, warning.target, warning.power);
+        const resolved = C.command(warned, { type: 'month' });
+        const target = C.getCity(resolved, warning.target);
+        result.counter = { ...info, date: C.date(warned), held: target.faction === 'liu',
+          remaining: target.faction === 'liu' ? target.troops : 0, shortfall: Math.max(0, info.needTroops - info.troops) };
+      }
+    }
+    return result;
+  }
+
+  // 新场景从普通存档按合法指令推进，军情和课程均沿用当前规则。
+  function playtestPreset(id) {
+    if (id !== 'counter' && id !== 'courses') return C.createGame(id);
+    const counter = id === 'counter';
+    const base = C.createGame(counter ? 'standard' : 'feb-prep');
+    const plan = marchTemplate(base, 'zhuo', counter ? 'siege' : 'rescue', 'heavy');
+    const { state, report } = launchAndFight(base, plan);
+    if (!report.won) throw new Error('预设回放未能完成，请改用标准新局。');
+    let s = C.command(state, { type: 'month' });
+    if (!counter) {
+      for (let i = 0; i < 3; i++) {
+        s = C.command(s, { type: 'study', city: 'zhuo', course: 'archery', students: ['jian'] });
+        s = C.command(s, { type: 'study', city: 'zhuo', course: 'strategy', students: ['cui'] });
+        s = C.command(s, { type: 'month' });
+      }
+    }
+    s.preset = id;
+    return s;
+  }
+
+  root.HanH0Auto = { autoBattle, autoPlayerPhase, launchAndFight, evalState, TEMPLATES, marchTemplate, simulateMarch, playtestPreset };
   if (typeof module !== 'undefined') module.exports = root.HanH0Auto;
 })(globalThis);

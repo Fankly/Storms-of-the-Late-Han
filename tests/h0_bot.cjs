@@ -1,1 +1,1 @@
-module.exports = require('../demo/h0/autoplay.js');
+module.exports = require('../src/simulation/autoplay.ts');

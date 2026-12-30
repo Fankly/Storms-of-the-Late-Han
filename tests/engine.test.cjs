@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const H = require('../demo/engine.js');
+const H = require('../src/legacy/engine.ts');
 const get = (s, id) => s.units.find(u => u.id === id);
 const action = (s, unit, skill, target, more = {}) => H.command(s, { type: 'action', unit, skill, target, ...more });
 function duel() {

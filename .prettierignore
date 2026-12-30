@@ -1,0 +1,4 @@
+dist
+.work-tmp
+node_modules
+test-results

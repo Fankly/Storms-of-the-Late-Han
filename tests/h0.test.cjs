@@ -1,8 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const C = require('../demo/h0/campaign.js');
-const B = require('../demo/h0/battle.js');
+const C = require('../src/core/campaign.ts');
+const B = require('../src/core/battle.ts');
 const { autoBattle, launchAndFight } = require('./h0_bot.cjs');
 
 const launchDet = (ids, troops = 1200) => (s) => ids.map(id => ({ officer: id, troops, formation: C.getOfficer(s, id).formation }));

@@ -21,7 +21,7 @@
     train: { name: '训练', department: 'military', food: 100, desc: '训练+6+⌊统率/12⌋（军事担当再+2），士气+8，耗粮100。' },
     transfer: { name: '输送', department: 'military', desc: '向相邻我方城输送金、粮、兵员；运兵另耗粮⌈兵/20⌉，可携执行武将同迁。' },
     learnFormation: { name: '学阵', department: 'military', gold: 120, desc: '学习鱼鳞/方圆/锥行中尚未掌握的阵形。' },
-    search: { name: '搜索', department: 'personnel', gold: 80, desc: '搜索本城在野人才（涿郡可发现田豫；崔琰走救援或追访）。' },
+    search: { name: '搜索', department: 'personnel', gold: 80, desc: '每次 80 金、1 令和一名武将的行动。可反复搜索，可能发现人才、名士行踪、盗贼踪迹，也可能一无所获。' },
     hire: { name: '登用', department: 'personnel', gold: 200, desc: '登用本城已发现人才：执行者魅力≥60或名声≥200。' },
     appoint: { name: '任免', department: 'personnel', desc: '任命自己为本城太守，或调整担当（担当本职效果+2）。' },
     rank: { name: '授将军位', department: 'personnel', gold: 100, desc: '勇名达100/250后晋位，带兵上限2500/3500。' },
@@ -33,6 +33,16 @@
     strategy: { name: '策略', eligible: job => job === 'mage', req: '仅方士可报策略', first: '每我方相位开始技力回复+3', desc: '限方士（崔琰可学）。首课每我方相位开始回复技力+3；Lv3修习①焦热+25%或②治愈+40%。' },
   };
   const PROMO = { from: 'cavalry', to: 'tuji', item: 'armor', itemName: '马铠', meritLv: 15, courseKey: 'riding', courseLv: 3, schoolLv: 10 };
+  const courseFields = init => Object.fromEntries(Object.keys(COURSES).map(k => [k, init()]));
+  const emptyCourse = () => ({ exp: 0, level: 0 });
+  const ENCOUNTERS = {
+    luzhi: { name: '卢植', place: '校场', action: '拜访卢植', story: '卢植开坛讲武，向守军传授练兵之法。', rewards: { training: 8, morale: 6 } },
+    zhengxuan: { name: '郑玄', place: '乡塾', action: '拜访郑玄', story: '郑玄讲学，乡里积怨得解。', rewards: { order: 8, support: 8 } },
+    huatuo: { name: '华佗', place: '药庐', action: '拜访华佗', story: '华佗为军民义诊，将士安心。', rewards: { morale: 12, fame: 6 } },
+    caiyong: { name: '蔡邕', place: '驿馆', action: '拜访蔡邕', story: '蔡邕撰文招徕商旅，市集渐兴。', rewards: { commerce: 6, fame: 5 } },
+    bandits: { name: '盗贼', place: '城外官道', action: '剿匪', story: '守军清剿盗贼，追回被劫粮草。', rewards: { food: 160, order: 6 } },
+  };
+  const emptySearch = (seed = 184) => ({ seed: seed >>> 0, count: 0, misses: 0, leads: [], visited: [], last: null });
 
   function city(id, name, faction, x, y, neighbors, troops) {
     return { id, name, faction, x, y, neighbors, gold: 1600, food: 4200, troops, training: 45, morale: 60,
@@ -45,19 +55,19 @@
     return {
       id, name, faction, city: location, str, ldr, int, cha, agi, politics: Math.round((int + cha) / 2), job,
       skills: [...j.skills], equipped: [...j.skills].slice(0, 3),
-      courses: { short: { exp: 0, level: 0 }, riding: { exp: 0, level: 0 }, archery: { exp: 0, level: 0 }, strategy: { exp: 0, level: 0 } }, courseMods: { short: null, riding: null, archery: null, strategy: null },
+      courses: courseFields(emptyCourse), courseMods: courseFields(() => null),
       formations: [...formations], formation: formations[0], acted: false, loyalty: 85, bravery: 0, experience: 220,
       rank: 0, department: null, attrAcc: { str: 0, ldr: 0, int: 0, agi: 0 }, tend: { str: 0, ldr: 0, int: 0, agi: 0 },
       vouchers: {}, discovered: false, craft: 20, ...extra,
     };
   }
-  function createGame(preset = 'standard') {
+  function createGame(preset = 'standard', searchSeed = 184) {
     const s = {
       version: 1, mode: 'h0', preset, tick: 0, year: 184, month: 1, status: 'playing', cleared: false, clearedDate: '',
       fame: 120, orders: 3, activeBattle: null, nextBattle: 1, settledBattles: [], claimedEvents: [],
       side: { closed: false, chosen: null, rescueDone: false, grainDone: false, cuiVisitFrom: null },
       grainDelayReady: false, items: { armor: 0 }, occupationSeq: 0, pingyuanGuard: null, pendingMonth: null,
-      warnings: [], log: [], commands: [],
+      warnings: [], log: [], commands: [], search: emptySearch(searchSeed),
       cities: [
         city('zhuo', '涿郡', 'liu', 14, 46, ['pingyuan'], 5200),
         city('pingyuan', '平原', 'yellow', 52, 46, ['zhuo', 'ye'], 1600),
@@ -108,6 +118,40 @@
   const capacity = o => [1600, 2500, 3500][o.rank];
   const maxOrders = s => Math.min(6, 3 + Math.floor(s.fame / 200));
   const date = s => s.year + '年' + s.month + '月';
+  // 0.3 的双课存档、出战前快照和回退栈都可继续使用。先完整迁移，再交给界面替换当前进度。
+  function restoreSave(data) {
+    function migrate(input) {
+      rule(input?.mode === 'h0' && input.version === 1 && Array.isArray(input.cities) &&
+        Array.isArray(input.officers) && Array.isArray(input.commands) && Array.isArray(input.log) &&
+        ['zhuo', 'pingyuan', 'ye'].every(id => getCity(input, id)) &&
+        ['liu', 'guan', 'zhang', 'jian', 'tian', 'cui', 'zhangbao'].every(id => getOfficer(input, id)),
+        '不是有效的 H0 三城存档。');
+      const s = clone(input), b = s.activeBattle;
+      s.pendingMonth ??= null;
+      s.search ??= emptySearch();
+      if (getOfficer(s, 'cui').faction) s.side.cuiVisitFrom = null;
+      rule(b?.kind === 'defense' ? s.pendingMonth?.ctx && Array.isArray(s.pendingMonth.ctx.changedFactionIds) : !s.pendingMonth,
+        '守城战与待结算月份不匹配。');
+      for (const o of [...s.officers, ...Object.values(b?.roster || {})]) {
+        o.courses = { ...courseFields(emptyCourse), ...o.courses };
+        o.courseMods = { ...courseFields(() => null), ...o.courseMods };
+      }
+      if (b) {
+        rule(b.tactical?.kind === b.kind && b.tactical.campaignBattleId === b.battleId && Array.isArray(b.tactical.units),
+          '战斗快照与本次战斗不匹配。');
+        for (const u of b.tactical.units) {
+          u.courseLv = { ...courseFields(() => 0), ...u.courseLv };
+          u.courseMods = { ...courseFields(() => null), ...u.courseMods };
+        }
+      }
+      return s;
+    }
+    const state = migrate(data?.state || data);
+    const preBattle = state.activeBattle && data.preBattle ? migrate(data.preBattle) : null;
+    // 旧版可能在写回战果时又压入一个战场快照。战略回退统一回到此次出战之前。
+    const history = Array.isArray(data.history) ? data.history.filter(s => !s?.activeBattle).slice(-50).map(migrate) : [];
+    return { state, preBattle, history, homeCity: getCity(state, data.homeCity)?.faction === 'liu' ? data.homeCity : friendly(state)[0]?.id || 'zhuo' };
+  }
   function write(s, message, kind = '') { s.log.push({ tick: s.tick, date: date(s), message, kind }); }
   const cumExp = lv => 10 * (lv - 1) * (lv + 8);
   function levelOf(exp) { let lv = 1; while (lv < 50 && cumExp(lv + 1) <= exp) lv++; return lv; }
@@ -117,7 +161,7 @@
     const def = COURSES[courseKey];
     if (!def) return { ok: false, message: '未知课程' };
     if (!def.eligible(o.job)) return { ok: false, message: def.req || '职业不符' };
-    const st = o.courses[courseKey] || (o.courses[courseKey] = { exp: 0, level: 0 });
+    const st = o.courses[courseKey] || emptyCourse();
     if (st.level >= 3) return { ok: false, message: '已达 Lv3 上限' };
     const fee = st.exp === 0 ? 150 : 200, nextExp = st.exp + 110, nextLevel = courseLevel(nextExp);
     const gain = st.exp === 0 ? def.first : nextLevel >= 3 ? '升至 Lv3：解锁修习二选一' : '熟练 +110（距 Lv3 还差 ' + (300 - nextExp) + '，本次无新招）';
@@ -178,6 +222,65 @@
     return !cui.faction && s.side.cuiVisitFrom !== null && s.tick >= s.side.cuiVisitFrom && getCity(s, 'zhuo').faction === 'liu';
   }
 
+  // 只在执行搜索时推进存档内的随机序列，回退或读档后重做同一步会得到相同结果。
+  function draw(search) {
+    search.seed = (Math.imul(search.seed, 1664525) + 1013904223) >>> 0;
+    return search.seed / 4294967296;
+  }
+
+  function searchCity(s, home, o) {
+    const search = s.search ??= emptySearch();
+    search.count++;
+    const report = (kind, message) => {
+      search.last = { kind, message, city: home.id, tick: s.tick, id: search.count };
+      write(s, o.name + '搜索' + home.name + '（80 金） · ' + message, kind === 'empty' ? '' : 'event');
+    };
+    const talent = s.officers.find(p => !p.faction && !p.special && p.city === home.id && !p.discovered);
+    if (talent) {
+      if (draw(search) < .45 || search.misses >= 2) {
+        talent.discovered = true;
+        search.misses = 0;
+        return report('talent', '在' + home.name + '访得' + talent.name + '，可前往人事登用。');
+      }
+      search.misses++;
+    }
+    const roll = draw(search);
+    const pick = list => list[Math.floor(draw(search) * list.length)];
+    const guests = Object.keys(ENCOUNTERS).filter(key => key !== 'bandits' &&
+      !search.visited.includes(key) && !search.leads.some(l => l.key === key));
+    const visit = roll >= .35 && roll < .7 && guests.length > 0;
+    const key = visit ? pick(guests) : 'bandits';
+    if (roll < .35 || (!visit && search.leads.some(l => l.city === home.id && l.key === 'bandits'))) {
+      return report('empty', '走访乡里，一无所获。');
+    }
+    const where = visit ? pick(friendly(s)) : home;
+    const def = ENCOUNTERS[key];
+    search.leads.push({ id: search.count, key, city: where.id });
+    const place = where.name + ' · ' + def.place;
+    return visit ? report('visit', '打听到' + def.name + '正在' + place + '，可派当地武将拜访。') :
+      report('bandits', place + '有盗贼劫粮，可派当地武将剿匪。');
+  }
+
+  function resolveEncounter(s, c) {
+    const lead = s.search?.leads.find(l => l.id === c.lead);
+    rule(lead && lead.city === c.city, '此线索已处理或地点不符。');
+    const def = ENCOUNTERS[lead.key];
+    rule(def && !s.search.visited.includes(lead.key), '这位名士已经拜访过了。');
+    const [o, home] = actor(s, c);
+    const gains = [];
+    const names = { fame: '名声', training: '训练', morale: '士气', commerce: '商业', order: '治安', support: '民心', food: '粮草' };
+    for (const [field, amount] of Object.entries(def.rewards)) {
+      const owner = field === 'fame' ? s : home, before = owner[field];
+      owner[field] = ['fame', 'food'].includes(field) ? before + amount : clamp(before + amount);
+      gains.push(names[field] + '+' + (owner[field] - before));
+    }
+    o.acted = true; s.orders--;
+    if (lead.key !== 'bandits') s.search.visited.push(lead.key);
+    s.search.leads = s.search.leads.filter(l => l.id !== c.lead);
+    if (s.search.last?.id === c.lead) s.search.last = null;
+    write(s, home.name + ' · ' + o.name + def.action + '。' + def.story + gains.join('、') + '。', 'good');
+  }
+
   function act(s, c) {
     rule(Object.hasOwn(ACTIONS, c.type), '未知战略指令。'); const def = ACTIONS[c.type];
     const [o, home] = actor(s, c), target = getCity(s, c.target), person = getOfficer(s, c.person);
@@ -194,13 +297,12 @@
       home.training = Math.floor(home.training * home.troops / (home.troops + 800)); home.troops += 800; home.support = clamp(home.support - 3);
     } else if (c.type === 'train') { home.training = clamp(home.training + 6 + Math.floor(o.ldr / 12) + bonus); home.morale = clamp(home.morale + 8); }
     else if (c.type === 'search') {
-      const found = s.officers.find(p => !p.faction && !p.special && p.city === home.id && !p.discovered);
-      rule(found, '本城暂无尚未发现的人才（崔琰需通过救援或追访结识）。'); found.discovered = true;
-      write(s, '访得在野人才：' + found.name + '。登用要求执行者魅力≥60，或势力名声≥200。', 'good');
+      searchCity(s, home, o);
     } else if (c.type === 'hire') {
       rule(person && !person.faction && !person.special && person.city === home.id && person.discovered, '请选择本城已发现的在野人才（崔琰请用「追访」）。');
       rule(o.cha >= 60 || s.fame >= 200, '登用要求执行者魅力≥60，或名声≥200。');
       person.faction = 'liu'; person.loyalty = 75; person.acted = true;
+      if (s.search?.last?.kind === 'talent') s.search.last = null;
       write(s, person.name + '加入麾下（Lv' + levelOf(person.experience) + '），下月可行动。', 'good');
     } else if (c.type === 'appoint') {
       if (c.role === 'governor') { home.governor = o.id; write(s, o.name + '接任' + home.name + '太守。', 'event'); }
@@ -223,14 +325,15 @@
       write(s, home.name + '向' + target.name + '输送：金' + gold + '、粮' + food + '、兵' + troops + '（运费粮' + transport + '）' + (c.moveOfficer ? '，' + o.name + '随行' : '') + '。', 'good');
     }
     o.acted = true; s.orders--;
-    if (c.type !== 'transfer') write(s, home.name + ' · ' + o.name + '执行' + def.name + '。', 'good');
+    if (c.type !== 'transfer' && c.type !== 'search') write(s, home.name + ' · ' + o.name + '执行' + def.name + '。', 'good');
   }
 
   function study(s, c) {
     const home = getCity(s, c.city);
     rule(home?.faction === 'liu', '学堂须在我方城池授课。');
     rule(s.orders >= 1, '本月命令不足（上课需1令）。');
-    const course = COURSES[c.course]; rule(course, 'H0仅开放短兵、骑术课程。');
+    rule(Object.hasOwn(COURSES, c.course), '请选择短兵、骑术、射术或策略课程。');
+    const course = COURSES[c.course];
     rule(Array.isArray(c.students) && c.students.length >= 1 && c.students.length <= 2, '一门课须选1至2名同城学生。');
     rule(new Set(c.students).size === c.students.length, '学生不能重复。');
     const list = c.students.map(id => getOfficer(s, id));
@@ -238,7 +341,7 @@
     for (const o of list) {
       rule(o && o.faction === 'liu' && o.city === home.id && !o.acted, '学生须为本城未行动武将（有人本月已行动，整批不扣费）。');
       rule(course.eligible(o.job), o.name + '职业不符：' + course.desc);
-      const st = o.courses[c.course] || (o.courses[c.course] = { exp: 0, level: 0 });
+      const st = o.courses[c.course] ??= emptyCourse();
       rule(st.level < 3, o.name + '的' + course.name + '已达Lv3上限。');
       gold += st.exp === 0 ? 150 : 200;
     }
@@ -273,9 +376,8 @@
 
   function courseMod(s, c) {
     const o = getOfficer(s, c.officer);
-    rule(o?.faction === 'liu' && COURSES[c.course], '请选择我方武将的课程修习。');
-    const st = o.courses[c.course] || (o.courses[c.course] = { exp: 0, level: 0 });
-    const lv = st.level;
+    rule(o?.faction === 'liu' && Object.hasOwn(COURSES, c.course) && COURSES[c.course].eligible(o.job), '请选择我方武将符合职业的课程修习。');
+    const lv = o.courses[c.course]?.level ?? 0;
     rule(lv >= 3, '课程达到 Lv3 后才能选择修习方向。');
     rule(c.mod === 1 || c.mod === 2, '请选择修习①或②。');
     o.courseMods[c.course] = c.mod;
@@ -320,6 +422,7 @@
     rule(home.gold >= 400, '追访崔琰需要400金。');
     home.gold -= 400; s.orders--; o.acted = true;
     const cui = getOfficer(s, 'cui'); cui.faction = 'liu'; cui.discovered = true; cui.acted = true; cui.city = 'zhuo';
+    s.side.cuiVisitFrom = null;
     write(s, o.name + '携礼追访乡间，崔琰感念诚意加入涿郡（花费400金、1令；本月已行动，下月可出征，不占原救援经验名单）。', 'good');
   }
 
@@ -330,7 +433,7 @@
     let target = null;
     if (kind === 'siege') {
       target = getCity(s, c.target || 'pingyuan');
-      rule(target && target.faction !== 'liu' && home.neighbors.includes(target.id), '只能攻打相邻的敌方平原城（邺城为军情来源，H0不开放直接进攻）。');
+      rule(target?.id === 'pingyuan' && target.faction === 'yellow' && home.neighbors.includes(target.id), '只能攻打相邻的敌方平原城（邺城为军情来源，H0不开放直接进攻）。');
     } else {
       rule(sideWindowOpen(s) && home.id === 'zhuo', '救援与截粮仅在二月、涿郡属我且平原/邺城属黄巾、尚未出发过支线时开放。');
     }
@@ -412,7 +515,8 @@
     let survivors = 0;
     const perDet = b.detachments.map(d => {
       const u = b.tactical.units.find(u => u.id === d.officer);
-      const ratio = u ? Math.max(0.3, u.hp / u.maxHp) : 0.3;
+      // 平原失守时人撤兵散，攻方的归队保底不能算入守城败报。
+      const ratio = b.kind === 'defense' && !won ? 0 : u ? Math.max(0.3, u.hp / u.maxHp) : 0.3;
       const ret = Math.round(d.troops * ratio); survivors += ret;
       const o = getOfficer(s, d.officer); o.formation = d.formation;
       return { officer: d.officer, name: o.name, sent: d.troops, ratio: Math.round(ratio * 1000) / 10, returned: ret };
@@ -423,26 +527,23 @@
     // 平原手动守城战：结算后立即续接被暂缓的月末账目与通关判定
     if (b.kind === 'defense') {
       const target = getCity(s, b.to);
+      rule(s.pendingMonth?.ctx, '守城战缺少待结算的月份。');
+      if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true;
       if (won) {
         target.troops = survivors; s.fame += 10;
-        if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true;
-        if (s.pendingMonth) s.pendingMonth.ctx.heldCounter = true;
+        s.pendingMonth.ctx.heldCounter = true;
         if (firstEvent) { s.claimedEvents.push(b.eventId); grantBattleExp(s, b, 180, 5, report.notes); accumulateTendency(s, b); }
         report.notes.push('亲自指挥守城成功：名声+10，平原驻兵为归队' + survivors + '人。');
         write(s, '【平原守住了】' + b.tactical.reason + ' 归队兵' + survivors + '，名声+10。', 'good');
       } else {
-        target.faction = 'yellow'; target.governor = null; target.troops = 800;
-        if (s.pendingMonth && !s.pendingMonth.ctx.changedFactionIds.includes(target.id)) s.pendingMonth.ctx.changedFactionIds.push(target.id);
-        const zb = getOfficer(s, 'zhangbao'); if (zb.faction === 'yellow') zb.city = 'pingyuan';
-        const refuge = getCity(s, 'zhuo').faction === 'liu' ? getCity(s, 'zhuo') : friendly(s).filter(x => x.id !== target.id)[0];
-        if (refuge) for (const o of stationed(s, target)) o.city = refuge.id;
-        if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true;
-        report.notes.push('守城失败：平原失守，黄巾进驻800人、库存留城、太守卸任，守城武将撤往' + (refuge?.name || '—') + '。可重新攻取平原（首胜奖励不重复发放）。');
+        const refuge = loseCity(s, target, 'yellow');
+        s.pendingMonth.ctx.changedFactionIds.push(target.id);
+        report.notes.push('平原失守，驻兵溃散、库存留城、太守卸任，黄巾进驻800人。' +
+          (refuge ? '武将撤往' + refuge.name + '，可再次出征收复平原。' : '我方已无城池。'));
         write(s, '【平原失守】' + b.tactical.reason + ' 守军残部撤离，黄巾进驻800人。', 'bad');
       }
       s.lastReport = report; s.activeBattle = null;
       resumePendingMonth(s);
-      if (!friendly(s).length && s.status === 'playing') { s.status = 'lost'; write(s, '我方城池尽失，整局失败。', 'bad'); }
       return;
     }
 
@@ -458,6 +559,7 @@
         } else report.notes.push('该事件首胜奖励已领取过，本次不发经验/勇名。');
         if (b.kind === 'rescue') {
           s.side.rescueDone = true;
+          s.side.cuiVisitFrom = null;
           const cui = getOfficer(s, 'cui');
           if (!cui.faction) { cui.faction = 'liu'; cui.discovered = true; cui.city = home.id; cui.acted = true; }
           report.notes.push('崔琰加入涿郡，本月驻涿郡且已行动（未计入本战经验名单），下月可出战。');
@@ -498,12 +600,31 @@
     if (!friendly(s).length) { s.status = 'lost'; write(s, '我方城池尽失，整局失败。', 'bad'); }
   }
 
+  function loseCity(s, c, faction) {
+    c.faction = faction; c.governor = null; c.troops = 800;
+    if (s.search) {
+      s.search.leads = s.search.leads.filter(lead => lead.city !== c.id);
+      s.search.last = null;
+    }
+    const refuge = friendly(s)[0];
+    if (c.id === 'pingyuan') {
+      const zb = getOfficer(s, 'zhangbao');
+      if (zb.faction === 'yellow') zb.city = 'pingyuan';
+      if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true;
+    }
+    if (refuge) for (const o of stationed(s, c)) {
+      o.city = refuge.id;
+      write(s, o.name + '撤往' + refuge.name + '。', 'bad');
+    }
+    return refuge;
+  }
+
   function resolveWarningAuto(s, w, ctx) {
     const c = getCity(s, w.target), source = getCity(s, w.from);
     if (!c || c.faction !== 'liu' || !source || source.faction !== w.faction) {
       write(s, '军情取消：' + (c?.name || w.target) + '或' + (source?.name || w.from) + '归属已改变，原进攻预告不再生效。', 'event'); return;
     }
-    const defense = c.troops * (1 + c.training / 100 + c.defense / 200);
+    const { defensePower: defense } = defenseInfo(s, c.id, w.power);
     if (w.kind === 'counterattack') ctx.resolvedCounterThisMonth = true;
     if (defense >= w.power) {
       const loss = Math.min(300, c.troops);
@@ -511,28 +632,30 @@
       write(s, c.name + '守住来袭（守备' + Math.round(defense) + ' ≥ 来袭' + w.power + '）：损兵' + loss + '、名声+10。', 'good');
       if (w.kind === 'counterattack' && c.id === 'pingyuan') { ctx.heldCounter = true; if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true; }
     } else {
-      c.faction = w.faction; c.governor = null; c.troops = 800; ctx.changedFactionIds.add(c.id);
-      const refuge = getCity(s, 'zhuo').faction === 'liu' ? getCity(s, 'zhuo') : friendly(s).filter(x => x.id !== c.id)[0];
-      if (c.id === 'pingyuan') {
-        const zb = getOfficer(s, 'zhangbao'); if (zb.faction === 'yellow') zb.city = 'pingyuan';
-      }
-      if (refuge) {
-        for (const o of stationed(s, c)) { o.city = refuge.id; write(s, o.name + '随残部撤往' + refuge.name + '（库存留城，原驻兵溃散，敌进驻800人）。', 'bad'); }
-      }
-      write(s, c.name + '失守！守备' + Math.round(defense) + ' < 来袭' + w.power + '，' + w.faction + '进驻800人，库存留城、太守卸任。', 'bad');
+      loseCity(s, c, w.faction); ctx.changedFactionIds.add(c.id);
+      write(s, c.name + '失守！守备' + defense + ' < 来袭' + w.power + '，黄巾进驻800人，库存留城、太守卸任。', 'bad');
       if (!friendly(s).length) { s.status = 'lost'; write(s, '所有城池失守，整局失败。', 'bad'); return; }
-      if (s.pingyuanGuard && w.target === 'pingyuan') s.pingyuanGuard.counterDone = true;
     }
   }
 
-  function startDefenseBattle(s, w, city) {
-    const all = stationed(s, city).slice().sort((a, b) => (city.governor === a.id ? -1 : city.governor === b.id ? 1 : 0) || b.experience - a.experience);
-    const defs = all.slice(0, 3), n = defs.length, share = Math.floor(city.troops / n);
+  function defenseRoster(s, w) {
+    const city = getCity(s, 'pingyuan');
+    if (w?.kind !== 'counterattack' || w.target !== city.id || city.faction !== 'liu' ||
+        w.from !== 'ye' || getCity(s, w.from)?.faction !== w.faction || !city.troops) return [];
+    const defs = stationed(s, city).sort((a, b) =>
+      Number(b.id === city.governor) - Number(a.id === city.governor) || b.experience - a.experience
+    ).slice(0, Math.min(3, city.troops));
+    if (!defs.length) return [];
+    const share = Math.floor(city.troops / defs.length);
+    return defs.map((o, i) => ({ officer: o.id, formation: o.formation,
+      troops: share + (i < city.troops % defs.length ? 1 : 0) }));
+  }
+
+  function startDefenseBattle(s, w, city, detachments) {
     const bid = 'h0-battle-' + (s.nextBattle++);
-    const detachments = defs.map((o, i) => ({ officer: o.id, troops: i === n - 1 ? city.troops - share * (n - 1) : share, formation: o.formation }));
     const ticket = {
       id: bid, battleId: bid, eventId: 'counter_defense_' + (s.pingyuanGuard?.occupationId || s.occupationSeq), kind: 'defense',
-      from: w.from, to: city.id, commander: defs.some(o => o.id === city.governor) ? city.governor : defs[0].id,
+      from: w.from, to: city.id, commander: detachments[0].officer,
       detachments, activeIds: detachments.map(d => d.officer),
       reserveIds: s.officers.filter(o => o.faction === 'liu' && !detachments.some(d => d.officer === o.id)).map(o => o.id),
       foodCost: 0, defenders: 0, defense: city.defense, training: city.training, morale: city.morale,
@@ -555,11 +678,11 @@
     const warningsNow = s.warnings;
     for (let i = 0; i < warningsNow.length; i++) {
       const w = warningsNow[i], c = getCity(s, w.target);
-      const canManual = w.kind === 'counterattack' && c && c.faction === 'liu' && c.id === 'pingyuan' && stationed(s, c).length > 0 && getCity(s, w.from)?.faction === w.faction;
-      if (opts.manualDefense && canManual) {
+      const defenders = opts.manualDefense ? defenseRoster(s, w) : [];
+      if (defenders.length) {
         // 手动守城：暂缓月结账目，待 settle 后自动续接（pendingMonth 随存档保存）
-        s.pendingMonth = { remaining: warningsNow.slice(i + 1), ctx: { heldCounter: false, resolvedCounterThisMonth: true, scheduledCounterThisMonth: false, changedFactionIds: [...ctx.changedFactionIds] } };
-        startDefenseBattle(s, w, c);
+        s.pendingMonth = { remaining: warningsNow.slice(i + 1), ctx: { ...ctx, resolvedCounterThisMonth: true, changedFactionIds: [...ctx.changedFactionIds] } };
+        startDefenseBattle(s, w, c, defenders);
         return s;
       }
       resolveWarningAuto(s, w, ctx);
@@ -592,7 +715,7 @@
       c.order = clamp(c.order - 1);
     }
 
-    const prevMonth = s.month;
+    const prevMonth = s.month, prevDate = date(s);
     // 二月末支线过期（在 tick 自增前登记，使次月即可追访）
     if (prevMonth === 2 && !s.side.closed) closeSideWindow(s, '二月已结束，两项渡河支线过期');
     s.tick++; s.month++; if (s.month > 12) { s.month = 1; s.year++; }
@@ -604,7 +727,7 @@
       const ye = getCity(s, 'ye'), power = Math.round(ye.troops * 1.1);
       s.warnings.push({ id: 'counter-' + s.pingyuanGuard.occupationId, kind: 'counterattack', from: 'ye', target: 'pingyuan', faction: 'yellow', power, sourceTroops: ye.troops });
       ctx.scheduledCounterThisMonth = true;
-      write(s, '【军情锁定】邺城月末反攻预告：邺城现有' + ye.troops + '兵，本月末来袭战力' + power + '。守住平原需守备战力≥' + power + '（当前驻兵' + getCity(s, 'pingyuan').troops + '，详情见右侧预测）。', 'bad');
+      write(s, '【军情锁定】邺城现有' + ye.troops + '兵，本月末反攻战力' + power + '。自动守城需守备战力≥' + power + '，也可留将率兵亲自守城。', 'bad');
     }
     // 久拖不攻：四月起每三个月月初，平原预告进攻涿郡（若本月已结算/排程反攻则跳过）
     const monthsSinceApr = (s.year - 184) * 12 + (s.month - 4);
@@ -614,7 +737,7 @@
       write(s, '【军情预告】久拖未决：平原黄巾将于本月末进攻涿郡，来袭战力' + power + '。夺取平原可立即取消该军情。', 'bad');
     }
     if (ctx.heldCounter && !s.cleared) {
-      s.cleared = true; s.clearedDate = s.year + '年' + prevMonth + '月末';
+      s.cleared = true; s.clearedDate = prevDate + '末';
       write(s, '【H0 切片目标达成】已攻取平原并守住次月末邺城反攻，结完本月账目！可继续经营检验长线，或重开对比其他路线。', 'good');
     }
     write(s, date(s) + '开始：可用命令' + s.orders + '条' + (s.side.cuiVisitFrom !== null && s.tick >= s.side.cuiVisitFrom && !getOfficer(s, 'cui').faction ? '；崔琰可在涿郡追访（400金）' : '') + '。', 'event');
@@ -627,6 +750,7 @@
       if (c.type === 'battle') s.activeBattle.tactical = B.command(s.activeBattle.tactical, c.command);
       else if (c.type === 'settle') settleBattle(s);
       else if (c.type === 'retreat') {
+        rule(s.activeBattle.tactical.status === 'playing', '战斗已经结束，请确认战果。');
         s.activeBattle.tactical.status = 'lost';
         s.activeBattle.tactical.reason = s.activeBattle.kind === 'defense' ? '守军主动弃城，平原易主。' : '主将下令主动撤军。';
         settleBattle(s);
@@ -637,6 +761,7 @@
     else if (c.type === 'courseMod') courseMod(s, c);
     else if (c.type === 'promote') promote(s, c);
     else if (c.type === 'visitCui') visitCui(s, c);
+    else if (c.type === 'encounter') resolveEncounter(s, c);
     else if (c.type === 'launch') launchBattle(s, c);
     else act(s, c);
     s.commands.push(clone(c)); return s;
@@ -672,26 +797,45 @@
 
   function preview(s, c) {
     try {
+      if (c.type === 'search') {
+        rule(s.status === 'playing' && !s.activeBattle, '当前不可搜索。');
+        const [, home] = actor(s, c);
+        rule(home.gold >= ACTIONS.search.gold, '搜索需要 80 金。');
+        return { ok: true, changes: [{ city: home.id, field: 'gold', before: home.gold, after: home.gold - ACTIONS.search.gold }],
+          fameDelta: 0, orders: s.orders - 1, message: '确认后揭晓搜索结果。' };
+      }
       const n = command(s, c);
       const diffs = (id) => {
         const a = getCity(s, id), b = getCity(n, id);
         if (!a || !b) return [];
         return ['gold', 'food', 'troops', 'training', 'morale', 'defense', 'commerce', 'agriculture', 'order', 'support'].filter(k => a[k] !== b[k]).map(k => ({ city: id, field: k, before: a[k], after: b[k] }));
       };
-      return { ok: true, changes: [...diffs(c.city), ...(c.target && c.target !== c.city ? diffs(c.target) : [])], fameDelta: n.fame - s.fame, orders: n.orders,
+      let guard = null;
+      if (['train', 'recruit', 'repair', 'transfer'].includes(c.type) && [c.city, c.target].includes('pingyuan') &&
+          n.pingyuanGuard && !n.pingyuanGuard.counterDone && getCity(n, 'pingyuan').faction === 'liu') {
+        const warning = n.warnings.find(w => w.kind === 'counterattack');
+        guard = { ...defenseInfo(n, 'pingyuan', warning?.power ?? nextCounterPower(n)), locked: !!warning };
+      }
+      return { ok: true, guard, changes: [...diffs(c.city), ...(c.target && c.target !== c.city ? diffs(c.target) : [])], fameDelta: n.fame - s.fame, orders: n.orders,
         message: n.log.slice(s.log.length).map(l => l.message).join(' ') };
     } catch (e) { return { ok: false, message: e.message }; }
   }
 
+  function nextCounterPower(s) {
+    return Math.round(Math.min(6000, getCity(s, 'ye').troops + 120) * 1.1);
+  }
+
   function defenseInfo(s, cityId, power) {
     const c = getCity(s, cityId);
-    const per = 1 + c.training / 100 + c.defense / 200, def = Math.round(c.troops * per), need = power ? Math.ceil(power / per) : 0;
+    // 来袭战力为整数。按整点展示，避免四舍五入把差不到 1 点的败局显示为守住。
+    const per200 = 200 + 2 * c.training + c.defense;
+    const def = Math.floor(c.troops * per200 / 200), need = power ? Math.ceil(power * 200 / per200) : 0;
     return { troops: c.troops, training: c.training, defense: c.defense, defensePower: def, power: power || 0, needTroops: need, margin: power ? def - power : 0 };
   }
 
   root.HanH0Campaign = {
-    ACTIONS, DEPARTMENTS, COURSES, FORMATIONS, PROMO, createGame, command, preview, getCity, getOfficer, stationed, friendly,
-    capacity, maxOrders, levelOf, cumExp, courseLevel, coursePreview, missionOptions, sideWindowOpen, canVisitCui, promotionStatus, defenseInfo, modLabel, date, clone,
+    ACTIONS, DEPARTMENTS, COURSES, FORMATIONS, PROMO, ENCOUNTERS, createGame, restoreSave, command, preview, getCity, getOfficer, stationed, friendly, defenseRoster,
+    capacity, maxOrders, levelOf, cumExp, courseLevel, coursePreview, missionOptions, sideWindowOpen, canVisitCui, promotionStatus, defenseInfo, nextCounterPower, modLabel, date, clone,
   };
   if (typeof module !== 'undefined') module.exports = root.HanH0Campaign;
 })(globalThis);

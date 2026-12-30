@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const C = require('../demo/campaign/engine.js');
-const H = require('../demo/engine.js');
+const C = require('../src/legacy/campaign/engine.ts');
+const H = require('../src/legacy/engine.ts');
 const city = (s, id = 'zhuo') => C.getCity(s, id);
 const officer = (s, id = 'liu') => C.getOfficer(s, id);
 const act = (s, type, who = 'liu', extra = {}) => C.command(s, { type, city: 'zhuo', officer: who, ...extra });

@@ -1,1 +1,7 @@
 .DS_Store
+node_modules/
+dist/
+.work-tmp/
+test-results/
+playwright-report/
+*.tsbuildinfo
