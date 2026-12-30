@@ -19,3 +19,4 @@
 
 ## 目录
 - `docs/README.md` 为文档索引；`docs/09_待定问题与决策清单.md` 为待拍板项（D1–D15，当前版本 v0.5.1）。
+- 可玩入口：主测试版 H0 三城融合切片 `play.html`（0.3，`demo/h0/`：campaign/battle/autoplay/app，本机存档 key `han-h0-playtest-v1`，`npm test` 63 项全过）；`index.html`（战术0.1）与 `campaign.html`（八城0.2）为保留的旧独立实验。
