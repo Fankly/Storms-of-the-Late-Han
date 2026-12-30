@@ -71,8 +71,8 @@
       hp: spec.hp, maxHp: spec.maxHp ?? spec.hp, mp: spec.mp ?? maxMp, maxMp,
       morale: spec.morale ?? 60, craft: spec.craft ?? 20,
       equipped: spec.equipped ? [...spec.equipped] : [...j.skills],
-      courseLv: spec.courseLv || { short: 0, riding: 0 },
-      courseMods: spec.courseMods || { short: null, riding: null },
+      courseLv: spec.courseLv || { short: 0, riding: 0, archery: 0, strategy: 0 },
+      courseMods: spec.courseMods || { short: null, riding: null, archery: null, strategy: null },
       formation: spec.formation || null, formationStats: spec.formationStats ? clone(spec.formationStats) : null,
       moved: false, acted: false, counter: false, guard: false, shaken: false, breach: false, ironwall: false,
       stepBudget: 0, ai: spec.ai || 'normal', home: spec.home || null, cartId: spec.cartId || null,
@@ -111,7 +111,7 @@
         str: o.str, ldr: o.ldr, int: o.int, agi: o.agi, lv: levelFromExp(o.experience), hp, maxHp: hp,
         morale: ticket.moraleFrom, craft: o.craft ?? 20, equipped,
         courseLv: { short: o.courses?.short?.level || 0, riding: o.courses?.riding?.level || 0, archery: o.courses?.archery?.level || 0, strategy: o.courses?.strategy?.level || 0 },
-        courseMods: { short: o.courseMods?.short || null, riding: o.courseMods?.riding || null },
+        courseMods: { short: o.courseMods?.short || null, riding: o.courseMods?.riding || null, archery: o.courseMods?.archery || null, strategy: o.courseMods?.strategy || null },
         formation: d.formation, formationStats: FORMATIONS[d.formation], ai: 'player',
       }));
     });
@@ -138,7 +138,7 @@
       script('bridge-rider', '争桥轻骑', 'cavalry', 9, 6, 700, [56, 44, 25, 52], 'normal');
       script('high-bow', '高地弩手', 'archer', 10, 4, 600, [50, 42, 30, 55], 'archer', { home: { x: 10, y: 4 } });
       log(s, '断敌粮道：接管或击破两辆粮车（限8回合）。任一车到达西侧x=1出口即败。', 'event');
-    } else {
+    } else if (kind === 'siege') {
       rect(8, 0, 8, 9, 'wall'); s.map[5][8] = 'gate'; s.map[1][8] = 'gate'; s.map[4][11] = 'city';
       s.map[4][6] = 'high'; s.map[2][6] = 'forest'; s.map[2][7] = 'forest';
       const zb = (roster.zhangbaoStats) || { str: 58, ldr: 64, int: 74, agi: 45 };
@@ -156,13 +156,13 @@
       s.units.filter(u => u.side === 'player').forEach((u, i) => { const p = startsDef[i] || startsDef[0]; u.x = p[0]; u.y = p[1]; });
       const zb = roster.zhangbaoStats || { str: 58, ldr: 64, int: 74, agi: 45 };
       const src = Math.max(600, ticket.sourceTroops || ticket.power || 1600);
-      const totalHp = Math.max(900, Math.round(src * 0.95));
+      const totalHp = Math.max(900, Math.round(src * 0.55));
       const hpOf = r => Math.round(totalHp * r);
       const script = (id, name, job, x, y, hp, stats, ai, extra = {}) => s.units.push(makeUnit({ id, name, job, side: 'enemy', x, y, str: stats[0], ldr: stats[1], int: stats[2], agi: stats[3], lv: 3, hp, morale: 60, ai, ...extra }));
-      script('boss', '张宝', 'mage', 2, 5, hpOf(.35), [zb.str, zb.ldr, zb.int, 45], 'siegeBoss', { equipped: ['fire', 'heal'], formation: 'fish', formationStats: FORMATIONS.fish });
+      script('boss', '张宝', 'mage', 2, 5, hpOf(.45), [zb.str, zb.ldr, zb.int, 45], 'siegeBoss', { equipped: ['fire', 'heal'], formation: 'square', formationStats: FORMATIONS.square });
       script('siege-infantry', '登城材官', 'infantry', 3, 5, hpOf(.25), [50, 52, 28, 40], 'sieger', { equipped: ['thrust'], formation: 'square', formationStats: FORMATIONS.square });
-      script('siege-rider', '突击轻骑', 'cavalry', 2, 3, hpOf(.20), [58, 46, 25, 52], 'sieger', { formation: 'fast', formationStats: FORMATIONS.fast });
-      script('siege-archer', '压制弩手', 'archer', 3, 7, hpOf(.20), [50, 42, 30, 55], 'sieger', {});
+      script('siege-rider', '突击轻骑', 'cavalry', 2, 3, hpOf(.15), [58, 46, 25, 52], 'sieger', { formation: 'fast', formationStats: FORMATIONS.fast });
+      script('siege-archer', '压制弩手', 'archer', 3, 7, hpOf(.15), [50, 42, 30, 55], 'sieger', {});
       log(s, '平原守城战：张宝亲率邺城军来攻（敌军战场兵力池 ' + totalHp + '）。胜利条件：击破张宝，或坚守至第8敌方相位结束且城池格(12,5)未被敌军占领。', 'event');
       log(s, '失败条件：主将撤退、敌军于敌方相位末占上城池格(12,5)、或弃城撤退。城墙挡人不挡箭，两门(9,6)/(9,2)是争夺焦点。', 'event');
     }
@@ -437,6 +437,25 @@
       }
       finishAction(s, u); return;
     }
+    if (u.ai === 'siegeBoss') {
+      // 守城战敌方主将：危急自愈，能烧则烧，否则稳步向城门/城池推进
+      if (u.hp < u.maxHp * .45 && u.mp >= SKILL_BOOK.heal.cost && u.lastHealRound !== s.round - 1) {
+        const amount = Math.min(u.maxHp - u.hp, healAmount(u)); u.hp += amount; u.mp -= SKILL_BOOK.heal.cost; u.lastHealRound = s.round;
+        log(s, u.name + '治愈 → 张宝 +' + amount, 'bad');
+      } else {
+        const fireTargets = u.mp >= SKILL_BOOK.fire.cost ? targets(s, u, 'fire') : [];
+        if (fireTargets.length) { const pick = fireTargets.sort((a, b) => a.hp - b.hp)[0]; u.mp -= SKILL_BOOK.fire.cost; combat(s, u, pick, 'fire'); }
+        else {
+          const obj = u.x >= 9 ? { x: 11, y: 4 } : [{ x: 8, y: 5 }, { x: 8, y: 1 }].sort((a, b) => dist(a, u) - dist(b, u))[0];
+          const chosen = bestMove(s, u, obj);
+          if (chosen) {
+            if (chosen.p.cost > 0) { Object.assign(u, { x: chosen.p.x, y: chosen.p.y }); log(s, u.name + '督军推进至（' + (u.x + 1) + ',' + (u.y + 1) + '）。'); }
+            if (chosen.target && alive(chosen.target)) { if (chosen.skill === 'fire') u.mp -= SKILL_BOOK.fire.cost; combat(s, u, chosen.target, chosen.skill); }
+          }
+        }
+      }
+      finishAction(s, u); return;
+    }
     if (u.ai === 'gate' && u.home) {
       const homeOccupant = at(s, u.home.x, u.home.y);
       if (u.x !== u.home.x || u.y !== u.home.y) {
@@ -463,6 +482,7 @@
       }
       finishAction(s, u); return;
     }
+    const siegeObj = u.ai === 'sieger' ? (u.x >= 9 ? { x: 11, y: 4 } : [{ x: 8, y: 5 }, { x: 8, y: 1 }].sort((a, b) => dist(a, u) - dist(b, u))[0]) : null;
     const targetObj = u.ai === 'flank' && s.escort ? { x: s.escort.x, y: s.escort.y } : (u.ai === 'archer' && u.home ? u.home : null);
     let chosen;
     if (u.ai === 'archer' && targetObj) {
@@ -475,7 +495,7 @@
         return { p, target: t, skill: 'attack', score };
       }).sort((a, b) => a.score - b.score);
       chosen = opts[0];
-    } else chosen = bestMove(s, u, targetObj || players[0]);
+    } else chosen = bestMove(s, u, targetObj || siegeObj || players[0]);
     if (chosen) {
       if (chosen.p.cost > 0) { Object.assign(u, { x: chosen.p.x, y: chosen.p.y }); log(s, u.name + '推进至（' + (u.x + 1) + ',' + (u.y + 1) + '）。'); }
       if (chosen.target && alive(chosen.target)) combat(s, u, chosen.target, chosen.skill);
@@ -535,6 +555,11 @@
       const holder = living(s).find(u => u.side === 'player' && isGate(u.x, u.y));
       if (holder) { s.flags.gate = true; log(s, holder.name + '驻守城门至敌方相位末，破门目标达成！', 'good'); emitStep(); }
     }
+    // 守城战：城池格失守判定（敌方相位末，优先于坚守胜利）
+    if (s.kind === 'defense') {
+      const occupier = living(s).find(u => u.side === 'enemy' && u.x === 11 && u.y === 4);
+      if (occupier) { s.status = 'lost'; s.reason = occupier.name + '冲入平原城池，城防告破！'; log(s, s.reason, 'event'); emitStep(); return; }
+    }
     // 救援失护结算（在动摇清除前判定）
     if (s.escort) {
       const nearEnemy = living(s).some(u => u.side === 'enemy' && u.job !== 'cart' && !u.shaken && dist(u, s.escort) <= 1);
@@ -550,13 +575,21 @@
     }
     check(s);
     if (s.status !== 'playing') return;
-    // 硬时限：先结完敌方相位及目标，再判超时
-    if (s.round >= s.limit) { s.status = 'lost'; s.reason = '超过' + s.limit + '回合任务时限，行动失败。'; log(s, s.reason, 'event'); return; }
+    // 硬时限：先结完敌方相位及目标，再判超时；守城战撑过时限即胜
+    if (s.round >= s.limit) {
+      if (s.kind === 'defense') { s.status = 'won'; s.reason = '坚守' + s.limit + '回合，城池不失，邺城军粮尽退兵！'; log(s, s.reason, 'event'); return; }
+      s.status = 'lost'; s.reason = '超过' + s.limit + '回合任务时限，行动失败。'; log(s, s.reason, 'event'); return;
+    }
 
     s.round++; s.phase = 'player';
     for (const u of living(s)) {
-      if (u.side === 'player') { u.acted = false; u.moved = false; u.guard = false; u.ironwall = false; u.shaken = false; u.stepBudget = 0; }
-      else { u.counter = false; u.shaken = false; if (u.id === 'reinforce-1') u.noCounter = false; }
+      if (u.side === 'player') {
+        u.acted = false; u.moved = false; u.guard = false; u.ironwall = false; u.shaken = false; u.stepBudget = 0;
+        if ((u.courseLv?.strategy || 0) >= 1) { // 策略首课「沉着」：每我方相位开始回复技力
+          const before = u.mp; u.mp = Math.min(u.maxMp, u.mp + 3);
+          if (u.mp > before) log(s, u.name + '策略课程运转：技力回复 +' + (u.mp - before) + '。', 'good');
+        }
+      } else { u.counter = false; u.shaken = false; if (u.id === 'reinforce-1') u.noCounter = false; }
     }
     if (s.escort) s.escort.orderUsed = false;
     log(s, '第' + s.round + '回合 · 我军行动', 'event'); check(s);

@@ -22,6 +22,7 @@
   let draft = {};
   let selected = null, mode = 'move', chargePoint = null, hover = null, hoverSkill = null, showThreat = false, busy = false;
   let resultShownFor = null;
+  let marchSimulation = null;
 
   // ── 存档与基础工具 ──────────────────────────────────────────────
   function toast(text) {
@@ -80,6 +81,7 @@
       const next = C.command(state, cmd);
       history.push(state); if (history.length > 50) history.shift();
       if (cmd.type === 'launch') { preBattle = state; battleHistory = []; }
+      if (cmd.type === 'month' && cmd.manualDefense && next.activeBattle?.kind === 'defense') { preBattle = state; battleHistory = []; }
       state = next;
       draft = {}; resetModes();
       save(); render();
@@ -187,7 +189,6 @@
     const lv = C.levelOf(o.experience), city = C.getCity(state, o.city), govHere = city?.governor === o.id;
     const ps = C.promotionStatus(state, o);
     const skillsAll = [...new Set([...o.equipped, ...o.skills.filter(s => B.ALLOWED[o.job]?.includes(s))])];
-    const shortP = C.coursePreview(o, 'short'), rideP = C.coursePreview(o, 'riding');
     const nextExp = lv < 50 ? C.cumExp(lv + 1) : 'MAX';
     const modTag = (k) => o.courseMods[k] ? ' · 修习' + (o.courseMods[k] === 1 ? '①' : '②') : '';
     return '<article class="officer-card ' + (o.acted ? 'is-acted' : '') + ' ' + (govHere ? 'is-gov' : '') + '">' +
@@ -200,20 +201,21 @@
         if (id) return '<span class="skill-chip">' + B.SKILL_BOOK[id].name + '</span>';
         return '<span class="skill-chip muted">空主动槽</span>';
       }).join('') + skillsAll.filter(id => !o.equipped.includes(id)).map(id => '<span class="skill-chip muted" title="已学会但未装备（共3个主动槽）">' + B.SKILL_BOOK[id].name + '(未装)</span>').join('') + '</div>' +
-      '<div class="course-chips">' +
-        '<span class="course-chip">短兵 Lv' + o.courses.short.level + '(' + o.courses.short.exp + ')' + modTag('short') + '</span>' +
-        '<span class="course-chip">骑术 Lv' + o.courses.riding.level + '(' + o.courses.riding.exp + ')' + modTag('riding') + '</span>' +
-      '</div>' +
+      '<div class="course-chips">' + Object.entries(C.COURSES).map(([k, def]) =>
+        '<span class="course-chip">' + def.name + ' Lv' + o.courses[k].level + '(' + o.courses[k].exp + ')' + modTag(k) + '</span>'
+      ).join('') + '</div>' +
       '<div class="officer-meta">统兵上限 ' + C.capacity(o) + ' · ' + esc(B.FORMATIONS[o.formation].desc) +
       (o.courses.short.level >= 1 && o.job === 'infantry' ? ' · 铁壁已学' : '') +
-      (o.courses.riding.level >= 1 ? ' · 疾驰后可再移 ' + (o.courseMods.riding === 2 ? 2 : 1) + ' 格' : '') + '</div>' +
+      (o.courses.riding.level >= 1 ? ' · 疾驰后可再移 ' + (o.courseMods.riding === 2 ? 2 : 1) + ' 格' : '') +
+      (o.courses.archery.level >= 1 && o.job === 'archer' ? ' · 连射每段80%' + (o.courseMods.archery === 1 ? ' · 箭雨三段' : o.courseMods.archery === 2 ? ' · 穿云射程+1' : '') : '') +
+      (o.courses.strategy.level >= 1 && o.job === 'mage' ? ' · 每回合技力+3' + (o.courseMods.strategy === 1 ? ' · 烈火' : o.courseMods.strategy === 2 ? ' · 回春' : '') : '') + '</div>' +
       '<div class="officer-actions">' +
         '<button type="button" data-equip="' + o.id + '">装配 / 阵形</button>' +
-        ((o.courses.short.level >= 3 || o.courses.riding.level >= 3) ? '<button type="button" data-mod="' + o.id + '">课程修习</button>' : '') +
+        (Object.keys(C.COURSES).some(k => o.courses[k].level >= 3) ? '<button type="button" data-mod="' + o.id + '">课程修习</button>' : '') +
         (o.job === 'cavalry' ? '<button type="button" data-promote="' + o.id + '" class="' + (ps.eligible ? 'glow' : '') + '">转职' + (ps.eligible ? ' ✓' : '') + '</button>' : '') +
       '</div>' +
       (o.job === 'cavalry' && !ps.eligible ? '<div class="officer-meta" style="color:#778b85">突骑条件：Lv15+马铠（现Lv' + ps.merit.lv + '）或 Lv10+骑术Lv3（现Lv' + ps.school.lv + ' / 骑术Lv' + ps.school.ride + '）</div>' : '') +
-      '<div style="display:none" data-course-check="' + o.id + '" data-short-ok="' + shortP.ok + '" data-ride-ok="' + rideP.ok + '"></div></article>';
+      '</article>';
     }
 
   function renderOfficers() {
@@ -353,6 +355,12 @@
         const o = C.getOfficer(state, officerId);
         return { officerId: o ? o.id : officerId, troops: draft['tr_' + i] ?? 1200, formation: draft['fm_' + i] };
       };
+      html += '<div class="march-tools"><span>一键编成</span><div>' +
+        '<button type="button" data-march-template="heavy">重兵稳扎</button>' +
+        '<button type="button" data-march-template="balanced">均衡双线</button>' +
+        '<button type="button" data-march-template="light">轻兵速攻</button>' +
+        '<button type="button" id="simulate-march-btn" class="simulate">推演此编成</button></div></div>' +
+        '<div class="form-hint">模板只填表、不扣资源。重兵优先三队各1500，均衡各1200，轻兵两队各700；均可再微调。攻城推演会用同一套战斗与结算规则试打，并继续推算次月反攻。</div>';
       html += '<div class="lbl" style="margin-top:6px">出征编成（1–3 队，每队 500 兵起；每队耗 1 格武将名额，阵形随当前装配免费选）</div>';
       for (let i = 0; i < 3; i++) {
         const d = detDraft(i), o = C.getOfficer(state, d.officerId);
@@ -365,7 +373,8 @@
           '<input type="number" name="tr_' + i + '" min="0" step="50" value="' + esc(d.troops) + '" aria-label="第' + (i + 1) + '队兵力"></div>' +
           '<div class="form-hint" style="margin:6px 0 0">阵形：<select name="fm_' + i + '" style="margin-top:4px">' + fmOptions.map(f => '<option value="' + f + '" ' + (selFm === f ? 'selected' : '') + '>' + B.FORMATIONS[f].name + '（' + B.FORMATIONS[f].desc + '）</option>').join('') + '</select></div></div>';
       }
-      html += '<div class="form-block" style="margin-top:10px"><label class="lbl">主将（主将撤退立即判负；默认取第一支编入伍将）</label><select name="commander" id="march-commander"></select></div>';
+      html += '<div class="form-block" style="margin-top:10px"><label class="lbl">主将（主将撤退立即判负；默认取第一支编入伍将）</label><select name="commander" id="march-commander"></select></div>' +
+        '<div id="march-simulation" class="march-simulation" aria-live="polite"></div>';
     }
 
     $('command-fields').innerHTML = html;
@@ -611,8 +620,13 @@
       return '<li style="color:#f0b59c">⚠ 月末先结算来袭：' + w.from + ' → ' + C.getCity(state, w.target).name + '，守备 ' + info.defensePower + ' vs 来袭 ' + w.power + (info.margin >= 0 ? '（可守住）' : '（<b>将失守！</b>）') + '</li>';
     }).join('');
     const febClose = state.month === 2 && !state.side.closed ? '<li style="color:#f0b59c">二月结束将关闭尚未出发的救援/截粮支线，次月起可 400 金追访崔琰。</li>' : '';
+    const counterW = state.warnings.find(w => w.kind === 'counterattack' && w.target === 'pingyuan');
+    const canManual = counterW && C.getCity(state, 'pingyuan').faction === 'liu' && C.stationed(state, C.getCity(state, 'pingyuan')).length > 0;
+    const defModeHtml = canManual ? '<fieldset style="margin:14px 0"><legend>平原反攻 · 结算方式</legend>' +
+      '<label class="option-card"><input type="radio" name="defmode" value="manual" checked><span><b>亲自指挥守城战（新）</b><small>张宝亲率邺城军攻城：击破张宝，或坚守至第8敌方相位末且城池格不失。守军由平原驻城武将（最多3队）平分驻兵出战，不另耗军粮与月令；城破或主将撤退则平原失守。战术得好可以弥补兵力差距。</small></span></label>' +
+      '<label class="option-card"><input type="radio" name="defmode" value="auto"><span><b>自动结算（守备公式）</b><small>守备≥来袭即守住：损兵≤300、名声+10；否则平原失守。与旧版规则一致。</small></span></label></fieldset>' : '';
     openDialog('<div class="eyebrow">月末结算确认</div><h2>结算 ' + C.date(state) + ' 并进入下月？</h2>' +
-      '<ul class="instructions" style="margin:12px 0">' + warnLines + lines + febClose + '<li>下月武将行动全部刷新、命令补满（名声≥200 起每月最高 6 令）；敌方城市 +120 兵。</li></ul>' +
+      '<ul class="instructions" style="margin:12px 0">' + warnLines + lines + febClose + '<li>下月武将行动全部刷新、命令补满（名声≥200 起每月最高 6 令）；敌方城市 +120 兵。</li></ul>' + defModeHtml +
       '<div class="dialog-actions"><button data-dialog="close">再想想</button><button class="primary" data-dialog="confirm-month">确认结月 →</button></div>');
   }
 
@@ -723,13 +737,14 @@
 
   function retryBattle() {
     if (!preBattle) { toast('未找到出发前快照。'); return; }
+    const wasDefense = state.activeBattle?.kind === 'defense';
     const curNext = state.nextBattle;
     const restored = C.clone(preBattle);
     restored.nextBattle = Math.max(restored.nextBattle, curNext + 1); // 确保不同尝试 battleId 不重复
     state = restored; preBattle = preBattle; battleHistory = [];
     resultShownFor = null; resetModes(); selected = null;
     closeDialog(); save(); render();
-    toast('已退回出发前：出征扣粮、扣兵、太守卸任与支线关闭全部恢复，可重新编成。');
+    toast(wasDefense ? '已回到结月前：可重新选择亲自守城或自动结算。' : '已退回出发前：出征扣粮、扣兵、太守卸任与支线关闭全部恢复，可重新编成。');
   }
 
   async function botTurn() {
@@ -840,11 +855,12 @@
     $('strategy-view').hidden = true; $('battle-view').hidden = false;
     if (!t) { render(); return; }
     const b = state.activeBattle;
-    const names = { rescue: '乡里救援', intercept: '断敌粮道', siege: '平原攻城' };
+    const names = { rescue: '乡里救援', intercept: '断敌粮道', siege: '平原攻城', defense: '平原守城战' };
     $('battle-eyebrow').textContent = '任务战斗 / ' + b.battleId.toUpperCase() + ' · 出发于' + b.year + '年' + b.month + '月';
-    $('battle-title').textContent = names[t.kind] + (t.kind === 'siege' ? ' · ' + C.getCity(state, b.to).name : ' · 涿郡外');
+    $('battle-title').textContent = names[t.kind] + (t.kind === 'siege' || t.kind === 'defense' ? ' · ' + C.getCity(state, b.to).name : ' · 涿郡外');
     $('battle-desc').textContent = t.kind === 'rescue' ? '护送乡亲至 (11,5) 渡口东岸。守桥材官会用突刺，轻骑绕北浅滩包抄乡亲，护桥弩兵守东岸（距离2格射击，贴身不能普攻）。' :
       t.kind === 'intercept' ? '限 8 回合截下两辆粮车。牵制/推开相邻护卫后才能「接管」，或直接把车击破；任一车驶离最西列出口即败。' :
+      t.kind === 'defense' ? '张宝亲率邺城军反攻平原：击破张宝，或坚守至第8敌方相位末且城池格(12,5)不失。城墙挡人不挡箭，两道城门是争夺焦点。' :
       '限 10 回合同时完成「门格驻守至敌方相位末一次」与「击破张宝」（顺序不限）。城墙挡人不挡箭，北门(9,2)与正门(9,6)皆可破门。';
     $('battle-phase').textContent = t.status === 'won' ? '战斗胜利' : t.status === 'lost' ? '战斗失利' : t.phase === 'enemy' ? '敌方相位' : '我军行动';
     $('battle-turn').innerHTML = '<em>' + String(t.round).padStart(2, '0') + '</em><small> / ' + t.limit + ' 回合</small>';
@@ -874,7 +890,8 @@
       html += '<button type="button" class="' + classes + '" data-x="' + x + '" data-y="' + y + '" aria-label="' + label + '">';
       if (!occ) html += '<span class="terrain-mark" aria-hidden="true">' + ({ forest: '♠', high: '▴', city: '▥', bridge: '═', ford: '⋯', wall: '' }[terr] || '') + '</span>';
       if (x === 0 || y === 0) html += '<span class="coord">' + (y === 0 ? x + 1 : y + 1) + '</span>';
-      if (t.kind === 'siege' && B.isGate(x, y)) html += '<span class="gate-mark">门格</span>';
+      if ((t.kind === 'siege' || t.kind === 'defense') && B.isGate(x, y)) html += '<span class="gate-mark">门格</span>';
+      if (t.kind === 'defense' && x === 11 && y === 4 && !occ) html += '<span class="reinforce-spawn" style="background:#8a6d3b;color:#fff3d6">城池</span>';
       if (t.kind === 'intercept' && x === 0 && [6, 9].includes(y)) html += '<span class="exit-label">出口</span>';
       if (cartPathKeys.has(k) && !occ && !cartForecasts.has(k)) html += '<span class="route-dot">·</span>';
       if (cartForecasts.has(k)) html += '<span class="cart-forecast"><span>' + cartForecasts.get(k) + '</span></span>';
@@ -948,10 +965,24 @@
         obj += '<div class="form-hint" style="margin:4px 0">' + (B.alive(c) ? '<b>' + c.name + '</b> 位置 ' + xy(c.x, c.y) + ' · 兵力 ' + c.hp + '<br>下回合预计停点：' + (f ? xy(f.x, f.y) : '—') + (f && f.x <= 2 ? ' <span style="color:#df8c78">（逼近出口！）</span>' : '') : '<b>' + c.name + '</b> 已截停 ✓') + '</div>';
       }
       obj += '<div class="failure">粮车路径圆点「·」为行进路线；橙虚框为下回合预计停点；绿/红角标为可接管/有护卫阻挡。时限 ' + t.limit + ' 回合，主将撤退判负。</div>';
-    } else {
+    } else if (t.kind === 'defense') {
+      const boss = t.units.find(x => x.id === 'boss');
+      const cityOcc = B.at(t, 11, 4);
+      const cityDanger = cityOcc && cityOcc.side === 'enemy';
+      const commanderName = t.units.find(x => x.id === t.commander)?.name || '主将';
+      obj += checkItem(!B.alive(boss), '胜法①：击破敌军主将张宝', B.alive(boss) ? '张宝 HP ' + boss.hp + ' / ' + boss.maxHp + '（方圆阵、危急隔回合自愈，会稳步向城门推进）' : '张宝已被击破，反攻军溃退');
+      obj += checkItem(false, '胜法②：坚守至第 ' + t.limit + ' 敌方相位末', '当前第 ' + t.round + ' / ' + t.limit + ' 回合。撑到时限且城池格不失即胜（不需歼敌）', '⌛');
+      obj += '<div class="warn-item ' + (cityDanger ? '' : 'ok') + '" style="margin-top:6px">城池格(12,5)状态：' + (cityDanger ? '<b>敌军正在占城！本相位末若仍占格即失守</b>' : (cityOcc ? cityOcc.name + '驻守中（城池地形减伤30%）' : '无敌军占领')) + '</div>';
+      obj += '<div class="form-hint">战术提示：两门(9,6)/(9,2)卡位能迫使敌军逐个突破；城墙挡人不挡箭，弩兵与焦热可隔墙输出。出城斩首也是合法胜法，但主将' + commanderName + '一旦撤退立即判负。</div>';
+      obj += '<div class="failure">失败条件：主将（' + commanderName + '）撤退、敌方相位末城池格被占、或主动弃城。胜后平原驻兵按归队结算、名声+10并自动续接月末账目。</div>';
+    } else if (t.kind === 'siege') {
       const boss = t.units.find(x => x.id === 'boss');
       const players = t.units.filter(x => x.side === 'player');
-      obj += checkItem(t.flags.gate, '目标①：门格驻守至敌方相位末一次', t.flags.gate ? '已达成（持久记录，之后离开门格也有效）' : '派任一名我军站上门格 (9,6) 正门或 (9,2) 北门并撑过敌方相位末');
+      obj += checkItem(
+        t.flags.gate,
+        '目标①：门格驻守至敌方相位末一次',
+        t.flags.gate ? '已达成（持久记录，之后离开门格也有效）' : '派任一名我军站上门格 (9,6) 正门或 (9,2) 北门并撑过敌方相位末'
+      );
       obj += checkItem(!B.alive(boss), '目标②：击破守将张宝', B.alive(boss) ? '张宝 HP ' + boss.hp + ' / ' + boss.maxHp + ' · 位于内城 ' + xy(boss.x, boss.y) + '（不出内城）' : '张宝已被击破');
       obj += '<div class="form-hint">判定规则：<b>①与②皆完成即胜，顺序不限</b>。若张宝先死，只需再去门格驻守一次；若已破门，再击破张宝的当次出手立即获胜。同一结算内若主将撤退则先判败。</div>';
       obj += checkItem(players.every(x => x.hp > 0), '支目标：无人撤退', players.filter(x => !B.alive(x)).map(x => x.name).join('、') || '当前全员存活', '◇');
@@ -1154,8 +1185,13 @@
     if (dlg) {
       if (dlg === 'close') closeDialog();
       else if (dlg === 'confirm-month') {
+        const manual = modal.querySelector('input[name="defmode"]:checked')?.value === 'manual';
         const nm = state.month === 12 ? (state.year + 1) + '年1月' : state.year + '年' + (state.month + 1) + '月';
-        closeDialog(); dispatch({ type: 'month' }, { toastText: '月末账目已结算，进入 ' + nm });
+        closeDialog();
+        if (dispatch({ type: 'month', manualDefense: manual })) {
+          if (state.activeBattle?.kind === 'defense') toast('平原守城战开始：击破张宝，或坚守8回合并保住城池格(12,5)。');
+          else toast('月末账目已结算，进入 ' + nm);
+        }
       }
       else if (dlg === 'settle') confirmSettle();
       else if (dlg === 'retry') retryBattle();

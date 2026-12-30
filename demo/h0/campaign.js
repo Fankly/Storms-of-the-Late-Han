@@ -27,8 +27,10 @@
     rank: { name: '授将军位', department: 'personnel', gold: 100, desc: '勇名达100/250后晋位，带兵上限2500/3500。' },
   };
   const COURSES = {
-    short: { name: '短兵', eligible: job => job === 'infantry', desc: '限材官。首课（跨过Lv1）学「铁壁」；Lv3突刺修习二选一。' },
-    riding: { name: '骑术', eligible: job => job === 'cavalry' || job === 'tuji', desc: '限轻骑/突骑。首课疾驰后可再移动1格；Lv3疾驰修习二选一。' },
+    short: { name: '短兵', eligible: job => job === 'infantry', req: '仅材官可报短兵', first: '学会「铁壁」（自动装入空主动槽）', desc: '限材官。首课（跨过Lv1）学「铁壁」；Lv3突刺修习二选一。' },
+    riding: { name: '骑术', eligible: job => job === 'cavalry' || job === 'tuji', req: '仅轻骑/突骑可报骑术', first: '疾驰后可再移动1格', desc: '限轻骑/突骑。首课疾驰后可再移动1格；Lv3疾驰修习二选一。' },
+    archery: { name: '射术', eligible: job => job === 'archer', req: '仅弩兵可报射术', first: '连射每段伤害70%→80%', desc: '限弩兵（简雍可学）。首课连射每段70%→80%；Lv3修习①三连射（每段60%）或②物理射程+1。' },
+    strategy: { name: '策略', eligible: job => job === 'mage', req: '仅方士可报策略', first: '每我方相位开始技力回复+3', desc: '限方士（崔琰可学）。首课每我方相位开始回复技力+3；Lv3修习①焦热+25%或②治愈+40%。' },
   };
   const PROMO = { from: 'cavalry', to: 'tuji', item: 'armor', itemName: '马铠', meritLv: 15, courseKey: 'riding', courseLv: 3, schoolLv: 10 };
 
@@ -43,7 +45,7 @@
     return {
       id, name, faction, city: location, str, ldr, int, cha, agi, politics: Math.round((int + cha) / 2), job,
       skills: [...j.skills], equipped: [...j.skills].slice(0, 3),
-      courses: { short: { exp: 0, level: 0 }, riding: { exp: 0, level: 0 } }, courseMods: { short: null, riding: null },
+      courses: { short: { exp: 0, level: 0 }, riding: { exp: 0, level: 0 }, archery: { exp: 0, level: 0 }, strategy: { exp: 0, level: 0 } }, courseMods: { short: null, riding: null, archery: null, strategy: null },
       formations: [...formations], formation: formations[0], acted: false, loyalty: 85, bravery: 0, experience: 220,
       rank: 0, department: null, attrAcc: { str: 0, ldr: 0, int: 0, agi: 0 }, tend: { str: 0, ldr: 0, int: 0, agi: 0 },
       vouchers: {}, discovered: false, craft: 20, ...extra,
@@ -54,7 +56,7 @@
       version: 1, mode: 'h0', preset, tick: 0, year: 184, month: 1, status: 'playing', cleared: false, clearedDate: '',
       fame: 120, orders: 3, activeBattle: null, nextBattle: 1, settledBattles: [], claimedEvents: [],
       side: { closed: false, chosen: null, rescueDone: false, grainDone: false, cuiVisitFrom: null },
-      grainDelayReady: false, items: { armor: 0 }, occupationSeq: 0, pingyuanGuard: null,
+      grainDelayReady: false, items: { armor: 0 }, occupationSeq: 0, pingyuanGuard: null, pendingMonth: null,
       warnings: [], log: [], commands: [],
       cities: [
         city('zhuo', '涿郡', 'liu', 14, 46, ['pingyuan'], 5200),
@@ -114,11 +116,11 @@
   function coursePreview(o, courseKey) {
     const def = COURSES[courseKey];
     if (!def) return { ok: false, message: '未知课程' };
-    if (!def.eligible(o.job)) return { ok: false, message: courseKey === 'short' ? '仅材官可报短兵' : '仅轻骑/突骑可报骑术' };
-    const st = o.courses[courseKey];
+    if (!def.eligible(o.job)) return { ok: false, message: def.req || '职业不符' };
+    const st = o.courses[courseKey] || (o.courses[courseKey] = { exp: 0, level: 0 });
     if (st.level >= 3) return { ok: false, message: '已达 Lv3 上限' };
     const fee = st.exp === 0 ? 150 : 200, nextExp = st.exp + 110, nextLevel = courseLevel(nextExp);
-    const gain = st.exp === 0 ? (courseKey === 'short' ? '学会「铁壁」（自动装入空主动槽）' : '疾驰后可再移动1格') : nextLevel >= 3 ? '升至 Lv3：解锁修习二选一' : '熟练 +110（距 Lv3 还差 ' + (300 - nextExp) + '，本次无新招）';
+    const gain = st.exp === 0 ? def.first : nextLevel >= 3 ? '升至 Lv3：解锁修习二选一' : '熟练 +110（距 Lv3 还差 ' + (300 - nextExp) + '，本次无新招）';
     return { ok: true, fee, nextExp, nextLevel, gain };
   }
 
@@ -236,7 +238,7 @@
     for (const o of list) {
       rule(o && o.faction === 'liu' && o.city === home.id && !o.acted, '学生须为本城未行动武将（有人本月已行动，整批不扣费）。');
       rule(course.eligible(o.job), o.name + '职业不符：' + course.desc);
-      const st = o.courses[c.course];
+      const st = o.courses[c.course] || (o.courses[c.course] = { exp: 0, level: 0 });
       rule(st.level < 3, o.name + '的' + course.name + '已达Lv3上限。');
       gold += st.exp === 0 ? 150 : 200;
     }
@@ -271,8 +273,9 @@
 
   function courseMod(s, c) {
     const o = getOfficer(s, c.officer);
-    rule(o?.faction === 'liu' && (c.course === 'short' || c.course === 'riding'), '请选择我方武将的课程修习。');
-    const lv = o.courses[c.course].level;
+    rule(o?.faction === 'liu' && COURSES[c.course], '请选择我方武将的课程修习。');
+    const st = o.courses[c.course] || (o.courses[c.course] = { exp: 0, level: 0 });
+    const lv = st.level;
     rule(lv >= 3, '课程达到 Lv3 后才能选择修习方向。');
     rule(c.mod === 1 || c.mod === 2, '请选择修习①或②。');
     o.courseMods[c.course] = c.mod;
@@ -280,7 +283,10 @@
   }
   function modLabel(course, mod) {
     if (course === 'short') return mod === 1 ? '突刺推开后使目标动摇' : '突刺推不动时破绽升至20%';
-    return mod === 1 ? '疾驰伤害倍率0.85→0.95' : '疾驰后再移动1→2格';
+    if (course === 'riding') return mod === 1 ? '疾驰伤害倍率0.85→0.95' : '疾驰后再移动1→2格';
+    if (course === 'archery') return mod === 1 ? '箭雨：连射改为3段、每段60%' : '穿云：弩兵普攻与连射最大射程+1';
+    if (course === 'strategy') return mod === 1 ? '烈火：焦热伤害+25%' : '回春：治愈量+40%';
+    return '';
   }
 
   function promotionStatus(s, o) {
@@ -414,6 +420,32 @@
     s.settledBattles.push(b.id);
     const report = { battleId: b.id, kind: b.kind, won, reason: b.tactical.reason, detachments: perDet, survivors, notes: [], botAssisted: !!b.tactical.botAssisted };
 
+    // 平原手动守城战：结算后立即续接被暂缓的月末账目与通关判定
+    if (b.kind === 'defense') {
+      const target = getCity(s, b.to);
+      if (won) {
+        target.troops = survivors; s.fame += 10;
+        if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true;
+        if (s.pendingMonth) s.pendingMonth.ctx.heldCounter = true;
+        if (firstEvent) { s.claimedEvents.push(b.eventId); grantBattleExp(s, b, 180, 5, report.notes); accumulateTendency(s, b); }
+        report.notes.push('亲自指挥守城成功：名声+10，平原驻兵为归队' + survivors + '人。');
+        write(s, '【平原守住了】' + b.tactical.reason + ' 归队兵' + survivors + '，名声+10。', 'good');
+      } else {
+        target.faction = 'yellow'; target.governor = null; target.troops = 800;
+        if (s.pendingMonth && !s.pendingMonth.ctx.changedFactionIds.includes(target.id)) s.pendingMonth.ctx.changedFactionIds.push(target.id);
+        const zb = getOfficer(s, 'zhangbao'); if (zb.faction === 'yellow') zb.city = 'pingyuan';
+        const refuge = getCity(s, 'zhuo').faction === 'liu' ? getCity(s, 'zhuo') : friendly(s).filter(x => x.id !== target.id)[0];
+        if (refuge) for (const o of stationed(s, target)) o.city = refuge.id;
+        if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true;
+        report.notes.push('守城失败：平原失守，黄巾进驻800人、库存留城、太守卸任，守城武将撤往' + (refuge?.name || '—') + '。可重新攻取平原（首胜奖励不重复发放）。');
+        write(s, '【平原失守】' + b.tactical.reason + ' 守军残部撤离，黄巾进驻800人。', 'bad');
+      }
+      s.lastReport = report; s.activeBattle = null;
+      resumePendingMonth(s);
+      if (!friendly(s).length && s.status === 'playing') { s.status = 'lost'; write(s, '我方城池尽失，整局失败。', 'bad'); }
+      return;
+    }
+
     // 战术单位状态仅用于归队换算；持久等级、课程、技能不受战斗内HP影响
     if (won) {
       if (b.kind === 'rescue' || b.kind === 'intercept') {
@@ -466,39 +498,87 @@
     if (!friendly(s).length) { s.status = 'lost'; write(s, '我方城池尽失，整局失败。', 'bad'); }
   }
 
-  function monthEnd(s) {
+  function resolveWarningAuto(s, w, ctx) {
+    const c = getCity(s, w.target), source = getCity(s, w.from);
+    if (!c || c.faction !== 'liu' || !source || source.faction !== w.faction) {
+      write(s, '军情取消：' + (c?.name || w.target) + '或' + (source?.name || w.from) + '归属已改变，原进攻预告不再生效。', 'event'); return;
+    }
+    const defense = c.troops * (1 + c.training / 100 + c.defense / 200);
+    if (w.kind === 'counterattack') ctx.resolvedCounterThisMonth = true;
+    if (defense >= w.power) {
+      const loss = Math.min(300, c.troops);
+      c.troops = Math.max(0, c.troops - 300); s.fame += 10;
+      write(s, c.name + '守住来袭（守备' + Math.round(defense) + ' ≥ 来袭' + w.power + '）：损兵' + loss + '、名声+10。', 'good');
+      if (w.kind === 'counterattack' && c.id === 'pingyuan') { ctx.heldCounter = true; if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true; }
+    } else {
+      c.faction = w.faction; c.governor = null; c.troops = 800; ctx.changedFactionIds.add(c.id);
+      const refuge = getCity(s, 'zhuo').faction === 'liu' ? getCity(s, 'zhuo') : friendly(s).filter(x => x.id !== c.id)[0];
+      if (c.id === 'pingyuan') {
+        const zb = getOfficer(s, 'zhangbao'); if (zb.faction === 'yellow') zb.city = 'pingyuan';
+      }
+      if (refuge) {
+        for (const o of stationed(s, c)) { o.city = refuge.id; write(s, o.name + '随残部撤往' + refuge.name + '（库存留城，原驻兵溃散，敌进驻800人）。', 'bad'); }
+      }
+      write(s, c.name + '失守！守备' + Math.round(defense) + ' < 来袭' + w.power + '，' + w.faction + '进驻800人，库存留城、太守卸任。', 'bad');
+      if (!friendly(s).length) { s.status = 'lost'; write(s, '所有城池失守，整局失败。', 'bad'); return; }
+      if (s.pingyuanGuard && w.target === 'pingyuan') s.pingyuanGuard.counterDone = true;
+    }
+  }
+
+  function startDefenseBattle(s, w, city) {
+    const all = stationed(s, city).slice().sort((a, b) => (city.governor === a.id ? -1 : city.governor === b.id ? 1 : 0) || b.experience - a.experience);
+    const defs = all.slice(0, 3), n = defs.length, share = Math.floor(city.troops / n);
+    const bid = 'h0-battle-' + (s.nextBattle++);
+    const detachments = defs.map((o, i) => ({ officer: o.id, troops: i === n - 1 ? city.troops - share * (n - 1) : share, formation: o.formation }));
+    const ticket = {
+      id: bid, battleId: bid, eventId: 'counter_defense_' + (s.pingyuanGuard?.occupationId || s.occupationSeq), kind: 'defense',
+      from: w.from, to: city.id, commander: defs.some(o => o.id === city.governor) ? city.governor : defs[0].id,
+      detachments, activeIds: detachments.map(d => d.officer),
+      reserveIds: s.officers.filter(o => o.faction === 'liu' && !detachments.some(d => d.officer === o.id)).map(o => o.id),
+      foodCost: 0, defenders: 0, defense: city.defense, training: city.training, morale: city.morale,
+      power: w.power, sourceTroops: w.sourceTroops,
+      trainingFrom: city.training, moraleFrom: city.morale, grainDelay: false,
+      zhangbaoStats: (() => { const z = getOfficer(s, 'zhangbao'); return { str: z.str, ldr: z.ldr, int: z.int, agi: z.agi }; })(),
+      roster: {}, launchedAtTick: s.tick, month: s.month, year: s.year,
+    };
+    for (const d of detachments) ticket.roster[d.officer] = clone(getOfficer(s, d.officer));
+    ticket.tactical = B.createBattle(ticket, { ...ticket.roster, zhangbaoStats: ticket.zhangbaoStats });
+    ticket.tactical.commander = ticket.commander;
+    s.activeBattle = ticket;
+    write(s, '【平原守城战】张宝亲率邺城军（战场兵力池约' + Math.round(w.sourceTroops * .55) + '）抵达城下！由你亲自指挥：击破张宝，或坚守至第8敌方相位结束且城池格(12,5)不失。弃城/城破则平原失守。', 'bad');
+  }
+
+  function monthEnd(s, opts = {}) {
     rule(!s.activeBattle, '请先完成或撤出当前战斗。');
     rule(s.status === 'playing', '本局已结束。');
-    let heldCounter = false, resolvedCounterThisMonth = false, scheduledCounterThisMonth = false;
-    const changedFactionIds = new Set();
+    const ctx = { heldCounter: false, resolvedCounterThisMonth: false, scheduledCounterThisMonth: false, changedFactionIds: new Set() };
     const warningsNow = s.warnings;
-    for (const w of warningsNow) {
-      const c = getCity(s, w.target), source = getCity(s, w.from);
-      if (!c || c.faction !== 'liu' || !source || source.faction !== w.faction) {
-        write(s, '军情取消：' + (c?.name || w.target) + '或' + (source?.name || w.from) + '归属已改变，原进攻预告不再生效。', 'event'); continue;
+    for (let i = 0; i < warningsNow.length; i++) {
+      const w = warningsNow[i], c = getCity(s, w.target);
+      const canManual = w.kind === 'counterattack' && c && c.faction === 'liu' && c.id === 'pingyuan' && stationed(s, c).length > 0 && getCity(s, w.from)?.faction === w.faction;
+      if (opts.manualDefense && canManual) {
+        // 手动守城：暂缓月结账目，待 settle 后自动续接（pendingMonth 随存档保存）
+        s.pendingMonth = { remaining: warningsNow.slice(i + 1), ctx: { heldCounter: false, resolvedCounterThisMonth: true, scheduledCounterThisMonth: false, changedFactionIds: [...ctx.changedFactionIds] } };
+        startDefenseBattle(s, w, c);
+        return s;
       }
-      const defense = c.troops * (1 + c.training / 100 + c.defense / 200);
-      if (w.kind === 'counterattack') resolvedCounterThisMonth = true;
-      if (defense >= w.power) {
-        const loss = Math.min(300, c.troops);
-        c.troops = Math.max(0, c.troops - 300); s.fame += 10;
-        write(s, c.name + '守住来袭（守备' + Math.round(defense) + ' ≥ 来袭' + w.power + '）：损兵' + loss + '、名声+10。', 'good');
-        if (w.kind === 'counterattack' && c.id === 'pingyuan') { heldCounter = true; if (s.pingyuanGuard) s.pingyuanGuard.counterDone = true; }
-      } else {
-        c.faction = w.faction; c.governor = null; c.troops = 800; changedFactionIds.add(c.id);
-        const refuge = getCity(s, 'zhuo').faction === 'liu' ? getCity(s, 'zhuo') : friendly(s).filter(x => x.id !== c.id)[0];
-        if (c.id === 'pingyuan') {
-          const zb = getOfficer(s, 'zhangbao'); if (zb.faction === 'yellow') zb.city = 'pingyuan';
-        }
-        if (refuge) {
-          for (const o of stationed(s, c)) { o.city = refuge.id; write(s, o.name + '随残部撤往' + refuge.name + '（库存留城，原驻兵溃散，敌进驻800人）。', 'bad'); }
-        }
-        write(s, c.name + '失守！守备' + Math.round(defense) + ' < 来袭' + w.power + '，' + w.faction + '进驻800人，库存留城、太守卸任。', 'bad');
-        if (!friendly(s).length) { s.status = 'lost'; write(s, '所有城池失守，整局失败。', 'bad'); return s; }
-        if (s.pingyuanGuard && w.target === 'pingyuan') s.pingyuanGuard.counterDone = true;
-      }
+      resolveWarningAuto(s, w, ctx);
+      if (s.status !== 'playing') return s;
     }
+    finishMonthEnd(s, ctx);
+  }
 
+  function resumePendingMonth(s) {
+    const pm = s.pendingMonth; if (!pm) return;
+    s.pendingMonth = null;
+    const ctx = { ...pm.ctx, changedFactionIds: new Set(pm.ctx.changedFactionIds) };
+    for (const w of pm.remaining || []) { resolveWarningAuto(s, w, ctx); if (s.status !== 'playing') return; }
+    if (!friendly(s).length) { s.status = 'lost'; write(s, '所有城池失守，整局失败。', 'bad'); return; }
+    finishMonthEnd(s, ctx);
+  }
+
+  function finishMonthEnd(s, ctx) {
+    const changedFactionIds = ctx.changedFactionIds;
     for (const c of s.cities) {
       if (changedFactionIds.has(c.id)) continue; // 当月刚易手的城池保留新驻兵定额，次月起正常增长/收支
       if (c.faction !== 'liu') { c.troops = Math.min(6000, c.troops + 120); c.training = clamp(c.training + 2, 0, 80); continue; }
@@ -523,17 +603,17 @@
     if (getCity(s, 'pingyuan').faction === 'liu' && getCity(s, 'ye').faction === 'yellow' && s.pingyuanGuard && !s.pingyuanGuard.counterDone) {
       const ye = getCity(s, 'ye'), power = Math.round(ye.troops * 1.1);
       s.warnings.push({ id: 'counter-' + s.pingyuanGuard.occupationId, kind: 'counterattack', from: 'ye', target: 'pingyuan', faction: 'yellow', power, sourceTroops: ye.troops });
-      scheduledCounterThisMonth = true;
+      ctx.scheduledCounterThisMonth = true;
       write(s, '【军情锁定】邺城月末反攻预告：邺城现有' + ye.troops + '兵，本月末来袭战力' + power + '。守住平原需守备战力≥' + power + '（当前驻兵' + getCity(s, 'pingyuan').troops + '，详情见右侧预测）。', 'bad');
     }
     // 久拖不攻：四月起每三个月月初，平原预告进攻涿郡（若本月已结算/排程反攻则跳过）
     const monthsSinceApr = (s.year - 184) * 12 + (s.month - 4);
-    if (monthsSinceApr >= 0 && monthsSinceApr % 3 === 0 && getCity(s, 'pingyuan').faction === 'yellow' && getCity(s, 'zhuo').faction === 'liu' && !resolvedCounterThisMonth && !scheduledCounterThisMonth) {
+    if (monthsSinceApr >= 0 && monthsSinceApr % 3 === 0 && getCity(s, 'pingyuan').faction === 'yellow' && getCity(s, 'zhuo').faction === 'liu' && !ctx.resolvedCounterThisMonth && !ctx.scheduledCounterThisMonth) {
       const py = getCity(s, 'pingyuan'), power = Math.round(py.troops * 1.1);
       s.warnings.push({ id: 'raid-' + s.tick, kind: 'raid', from: 'pingyuan', target: 'zhuo', faction: 'yellow', power, sourceTroops: py.troops });
       write(s, '【军情预告】久拖未决：平原黄巾将于本月末进攻涿郡，来袭战力' + power + '。夺取平原可立即取消该军情。', 'bad');
     }
-    if (heldCounter && !s.cleared) {
+    if (ctx.heldCounter && !s.cleared) {
       s.cleared = true; s.clearedDate = s.year + '年' + prevMonth + '月末';
       write(s, '【H0 切片目标达成】已攻取平原并守住次月末邺城反攻，结完本月账目！可继续经营检验长线，或重开对比其他路线。', 'good');
     }
@@ -547,10 +627,11 @@
       if (c.type === 'battle') s.activeBattle.tactical = B.command(s.activeBattle.tactical, c.command);
       else if (c.type === 'settle') settleBattle(s);
       else if (c.type === 'retreat') {
-        s.activeBattle.tactical.status = 'lost'; s.activeBattle.tactical.reason = '主将下令主动撤军。';
+        s.activeBattle.tactical.status = 'lost';
+        s.activeBattle.tactical.reason = s.activeBattle.kind === 'defense' ? '守军主动弃城，平原易主。' : '主将下令主动撤军。';
         settleBattle(s);
       } else throw new Error('战斗中只能执行战斗指令、主动撤军或确认战果。');
-    } else if (c.type === 'month') monthEnd(s);
+    } else if (c.type === 'month') monthEnd(s, c);
     else if (c.type === 'study') study(s, c);
     else if (c.type === 'equip') equip(s, c);
     else if (c.type === 'courseMod') courseMod(s, c);

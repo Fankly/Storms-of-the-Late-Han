@@ -32,6 +32,18 @@
       for (const u of B.living(s).filter(x => x.side === 'player')) {
         for (const c of B.living(s).filter(x => x.job === 'cart')) if (B.dist(u, c) === 1 && B.captureBlockers(s, c).length === 0) score += 1800;
       }
+    } else if (s.kind === 'defense') {
+      const boss = s.units.find(u => u.id === 'boss');
+      if (!B.alive(boss)) score += 9000;
+      else score += (boss.maxHp - boss.hp) * 1.2;
+      const city = { x: 11, y: 4 };
+      for (const e of B.living(s).filter(u => u.side === 'enemy')) score -= Math.max(0, 4 - B.dist(e, city)) * 180;
+      for (const u of B.living(s).filter(x => x.side === 'player')) {
+        if (B.isGate(u.x, u.y)) score += 150; // 门口卡位：用城墙窄口抵消人数差
+        score -= Math.max(0, B.dist(u, city) - 5) * 25;
+        if (B.alive(boss)) score -= B.dist(u, boss) * 8; // 也要敢于出城斩首
+      }
+      score += s.round * 25;
     } else if (s.kind === 'siege') {
       if (s.flags.gate) score += 1800;
       const boss = s.units.find(u => u.id === 'boss' && B.alive(u));
@@ -60,6 +72,7 @@
     for (const t of B.living(s).filter(x => x.side !== u.side)) anchors.push(t);
     if (s.escort) anchors.push(s.escort);
     if (s.kind === 'siege') anchors.push({ x: 8, y: 5 }, { x: 8, y: 1 });
+    if (s.kind === 'defense') anchors.push({ x: 11, y: 4 }, { x: 8, y: 5 }, { x: 8, y: 1 }, { x: 9, y: 4 }, { x: 9, y: 5 });
     for (const a of anchors) {
       const sorted = positions.filter(p => B.dist(p, a) >= 0).sort((x, y) => B.dist(x, a) - B.dist(y, a) || x.cost - y.cost);
       for (const p of sorted.filter(p => B.dist(p, a) <= 3).slice(0, 4)) interesting.set(B.key(p.x, p.y), p);
