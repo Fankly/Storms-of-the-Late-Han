@@ -1028,19 +1028,33 @@ body:has(.map-app) dialog::backdrop {
   }
 }
 
-@media (max-height: 740px) {
+@media (max-height: 850px) {
   .quest-card {
-    top: 157px;
+    top: 132px;
     padding: 12px 15px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 8px;
+  }
+  .quest-eyebrow .ui-icon {
+    display: none;
   }
   .quest-card h2 {
-    margin: 8px 0;
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 16px;
+    margin: 0;
+  }
+  .quest-step,
+  .quest-progress,
+  .quest-card-footer {
+    grid-column: 1 / -1;
   }
   .quest-step {
-    margin: 7px 0;
+    margin: 6px 0;
   }
   .quest-progress {
-    margin: 10px 0 7px;
+    margin: 6px 0 7px;
   }
   .city-card {
     padding: 13px 16px;

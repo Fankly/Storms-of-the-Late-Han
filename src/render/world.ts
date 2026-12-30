@@ -11,6 +11,7 @@ import {
   Vector3,
 } from 'three';
 import { Miniatures, pine, pavilion, banner, seedRandom, type Vec } from './geometry.ts';
+import { figurine } from './figures.ts';
 import type { MapCity } from './view.ts';
 
 export const worldWidth = 24;
@@ -58,8 +59,12 @@ function citadel(m: Miniatures, site: Settlement) {
       pavilion(m, x + sign * 0.995, 0.22, z + (0.6 - row * 0.63), 0.685, row === 1 ? '#675042' : roof);
     }
   }
-  m.box('#4f352b', x, 0.41, z + 1.17, 0.57, 0.49, 0.23);
-  m.box('#c3ab87', x, 0.66, z + 1.17, 0.85, 0.25, 0.48);
+  for (const end of [-1, 1]) {
+    m.add('arch', '#b7a384', [x, 0.44, z + end * 1.18], [0.86, 0.58, 0.34]);
+    m.box('#cbb68c', x, 0.758, z + end * 1.18, 0.94, 0.07, 0.44);
+    for (const side of [-1, 1])
+      m.box('#78664c', x + side * 0.3, 0.37, z + end * 1.37, 0.045, 0.36, 0.055);
+  }
   pavilion(m, x, 0.77, z + 1.17, 1.05, roof);
   m.box('#776c5d', x, 0.34, z - 0.23, 1.54, 0.3, 1.26);
   pavilion(m, x, 0.48, z - 0.23, 1.75, roof, 2);
@@ -67,7 +72,7 @@ function citadel(m: Miniatures, site: Settlement) {
   banner(m, x + 0.69, 0.76, z + 0.98, 1.17, flag, 1);
 }
 
-function landscape(depth: number, sites: Settlement[]) {
+function landscape(depth: number, sites: Settlement[], heightAt: (x: number, z: number) => number) {
   const random = seedRandom(1580);
   const positions: number[] = [],
     colors: number[] = [];
@@ -79,7 +84,7 @@ function landscape(depth: number, sites: Settlement[]) {
     for (let xi = 0; xi <= n; xi++) {
       const x = (xi / n - 0.5) * 26 + random() * 0.19,
         z = (zi / rows - 0.5) * (depth + 5) + random() * 0.2;
-      row.push([x, -0.06 + random() * 0.071, z]);
+      row.push([x, heightAt(x, z) - 0.06 + random() * 0.071, z]);
     }
     points.push(row);
   }
@@ -179,17 +184,23 @@ function road(m: Miniatures, a: Settlement, b: Settlement) {
     let i = 0;
     while (i < steps && Math.sign(point(i)[0] - riverX(point(i)[2])) === side) i++;
     const [x, , z] = point(i);
+    const next = point(Math.min(steps, i + 1)), previous = point(Math.max(0, i - 1));
+    const angle = Math.atan2(next[2] - previous[2], next[0] - previous[0]);
+    const at = (dx: number, y: number, dz: number): Vec => [
+      x + dx * Math.cos(angle) - dz * Math.sin(angle), y, z + dx * Math.sin(angle) + dz * Math.cos(angle),
+    ];
+    m.add('bridge-arch', '#a89a76', [x, 0, z], [3.06, 0.68, 0.73], -angle);
     for (let plank = -10; plank <= 10; plank++) {
       const y = 0.13 + 0.22 * (1 - (plank / 10) ** 2);
-      m.box(plank % 2 ? '#875836' : '#a6774c', x + plank * 0.144, y, z, 0.135, 0.1, 0.85);
+      m.add('box', plank % 2 ? '#875836' : '#a6774c', at(plank * 0.144, y, 0), [0.135, 0.1, 0.85], -angle);
       if (plank % 2 === 0)
         for (const k of [-1, 1]) {
-          m.box('#6b432b', x + plank * 0.144, y + 0.05, z + 0.397 * k, 0.07, 0.54, 0.07);
+          m.add('box', '#6b432b', at(plank * 0.144, y + 0.05, 0.397 * k), [0.07, 0.54, 0.07], -angle);
           if (plank < 10)
             m.beam(
               '#96532f',
-              [x + plank * 0.144, y + 0.276, z + 0.397 * k],
-              [x + (plank + 2) * 0.144, 0.406 + 0.22 * (1 - ((plank + 2) / 10) ** 2), z + 0.397 * k],
+              at(plank * 0.144, y + 0.276, 0.397 * k),
+              at((plank + 2) * 0.144, 0.406 + 0.22 * (1 - ((plank + 2) / 10) ** 2), 0.397 * k),
               0.059,
             );
         }
@@ -224,8 +235,34 @@ export function buildWorld(cities: MapCity[], aspect: number) {
   const sites = worldLayout(cities, aspect);
   const depth = worldWidth / aspect / worldIncline;
   const random = seedRandom(184);
-  group.add(landscape(depth, sites), river(m, depth));
   const paths: [Settlement, Settlement][] = [];
+  for (const site of sites)
+    for (const id of site.city.neighbors) {
+      const other = sites.find((s) => s.city.id === id);
+      if (other && site.city.id < other.city.id) paths.push([site, other]);
+    }
+  const fields = [
+    [-8.25, -depth * 0.218, 1.05],
+    [4.65, depth * 0.29, 1.19],
+    [8.85, depth * 0.166, 0.89],
+    [-0.5, -depth * 0.19, 0.92],
+  ];
+  function heightAt(x: number, z: number) {
+    // The same sampler places ground and scenery; towns, farms and roads keep level terraces.
+    const smooth = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
+    let mask = smooth((Math.abs(x - riverX(z)) - 1.3) / 0.8);
+    for (const site of sites) mask *= smooth(Math.max(Math.abs(x - site.x) - 2.15, Math.abs(z - site.z) - 1.8) / 0.85);
+    for (const [fx, fz, size] of fields)
+      mask *= smooth(Math.max(Math.abs(x - fx) - 1.65 * size, Math.abs(z - fz) - 1.55 * size) / 0.7);
+    for (const [a, b] of paths) {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+      const distance = Math.hypot(x - a.x - dx * t, z - a.z - dz * t - Math.sin(t * Math.PI * 2) * 0.45);
+      mask *= smooth((distance - 0.65) / 0.8);
+    }
+    return mask * (0.14 + 0.11 * Math.sin(x * 0.67 + z * 0.21) + 0.07 * Math.cos(z * 0.91 - x * 0.27));
+  }
+  group.add(landscape(depth, sites, heightAt), river(m, depth));
   for (const city of sites) {
     if (cities.length === 3) citadel(m, city);
     else {
@@ -236,20 +273,8 @@ export function buildWorld(cities: MapCity[], aspect: number) {
       cityGroup.position.set(city.x * 0.3, 0, city.z * 0.3);
       group.add(cityGroup);
     }
-    for (const id of city.city.neighbors) {
-      const other = sites.find((s) => s.city.id === id);
-      if (other && city.x < other.x) {
-        road(m, city, other);
-        paths.push([city, other]);
-      }
-    }
   }
-  const fields = [
-    [-8.25, -depth * 0.218, 1.05],
-    [4.65, depth * 0.29, 1.19],
-    [8.85, depth * 0.166, 0.89],
-    [-0.5, -depth * 0.19, 0.92],
-  ];
+  for (const [a, b] of paths) road(m, a, b);
   for (const [x, z, size] of fields) farmlands(m, x, z, size);
   function clear(x: number, z: number, margin = 0) {
     if (Math.abs(x - riverX(z)) < 1.15 + margin) return false;
@@ -281,7 +306,7 @@ export function buildWorld(cities: MapCity[], aspect: number) {
     m.add(
       'peak',
       shade,
-      [x, h * 0.45 - 0.08, z],
+      [x, heightAt(x, z) + h * 0.45 - 0.08, z],
       [width, h, width * 0.94],
       random() * 2,
       0.04,
@@ -293,7 +318,7 @@ export function buildWorld(cities: MapCity[], aspect: number) {
       m.add(
         'rock',
         j ? '#59755b' : '#809166',
-        [x + shift, h * 0.16, z + 0.37 * width],
+        [x + shift, heightAt(x + shift, z + 0.37 * width) + h * 0.16, z + 0.37 * width],
         [width * 0.48, h * 0.58, width * 0.43],
         shift,
       );
@@ -306,16 +331,17 @@ export function buildWorld(cities: MapCity[], aspect: number) {
     const density = Math.sin(x * 1.7 + z * 0.43) + Math.sin(z * 1.28 - x * 0.71);
     if (density < 0.36 && random() > 0.085) continue;
     const h = 0.34 + random() ** 1.4 * 0.92;
+    const y = heightAt(x, z);
     if (random() < 0.25) {
-      m.box('#64442e', x, 0.18 * h, z, 0.084 * h, h * 0.44, 0.084 * h);
+      m.box('#64442e', x, y + 0.18 * h, z, 0.084 * h, h * 0.44, 0.084 * h);
       m.add(
         'rock',
         ['#c46635', '#da9438', '#e7b745', '#a64e2c'][i % 4],
-        [x, h * 0.55, z],
+        [x, y + h * 0.55, z],
         [h * 0.67, h * 0.68, h * 0.68],
         x,
       );
-    } else pine(m, x, 0, z, h, i);
+    } else pine(m, x, y, z, h, i);
   }
   for (let i = 0; i < 90; i++) {
     const z = (random() - 0.5) * depth,
@@ -333,15 +359,17 @@ export function buildWorld(cities: MapCity[], aspect: number) {
   marker.scale.y = 0.85;
   group.add(marker);
   const patrols = paths.map(([a, b], index) => {
-    const models = new Miniatures();
+    const model = new Group();
     for (let i = 0; i < 3; i++) {
-      const z = i * 0.19;
-      models.box('#5b3f2c', 0, 0.13, z, 0.09, 0.16, 0.09);
-      models.add('rock', a.city.faction === 'liu' ? '#146f5f' : '#c3a15b', [0, 0.26, z], [0.15, 0.16, 0.15]);
-      models.add('rock', '#dfb88a', [0, 0.38, z], [0.086, 0.086, 0.086]);
+      const soldier = figurine({ id: `patrol-${index}-${i}`, job: 'infantry', side: a.city.faction === 'liu' ? 'player' : 'enemy', acted: false, x: 0, y: 0, hp: 1 }, false);
+      soldier.scale.setScalar(0.37);
+      soldier.rotation.y = 0;
+      soldier.position.z = (i - 1) * 0.27;
+      model.add(soldier);
     }
-    banner(models, 0.06, 0, 0.2, 0.68, a.city.faction === 'liu' ? '#19765c' : '#d7ad58');
-    const model = models.build();
+    const flags = new Miniatures();
+    banner(flags, 0.08, 0, 0, 0.72, a.city.faction === 'liu' ? '#19765c' : '#d7ad58');
+    model.add(flags.build());
     group.add(model);
     return { model, a, b, index };
   });

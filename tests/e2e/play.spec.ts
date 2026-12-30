@@ -75,6 +75,12 @@ test('首页铺满大地图，模型选城、缩放、拖动和复位，切视�
   await page.reload();
   await expect(page.locator('#view-mode')).toHaveText('立体视角');
   await expect(canvas).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await expect(page.locator('.map-app')).toHaveCSS('min-width', '1280px');
+  const smallWindow = (await page.locator('.map-app').boundingBox())!;
+  expect(smallWindow.width).toBe(1280);
+  expect(smallWindow.height).toBe(720);
+  await expect(page.locator('.command-dock')).toHaveCSS('flex-direction', 'row');
 });
 
 test('图标工具栏打开政令，学堂执行可回退，刷新优先展示大地图', async ({ page }) => {
@@ -149,6 +155,14 @@ for (const [width, height, kind] of [
     const t = next.activeBattle!.tactical;
     await seed(page, next, initial);
     await page.goto('/play.html');
+    await expect(page.locator('#world-map canvas')).toBeVisible();
+    const quest = (await page.locator('.quest-card').boundingBox())!;
+    const city = (await page.locator('.city-card').boundingBox())!;
+    const dock = (await page.locator('.command-dock').boundingBox())!;
+    expect(quest.y + quest.height).toBeLessThan(city.y);
+    expect(city.y + city.height).toBeLessThan(dock.y);
+    await expect(page.locator('.quest-card-footer button')).toBeInViewport();
+    await expect(page.locator('.city-card-actions button').first()).toBeInViewport();
     await resume(page);
     await expect(page.locator('#board button')).toHaveCount(t.width * t.height);
     const canvas = (await page.locator('#board-surface canvas').boundingBox())!;

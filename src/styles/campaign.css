@@ -212,6 +212,3 @@ dialog .warn-item.ok { border-color: #91c8ad; }
 @media (prefers-reduced-motion: reduce) {
   .hp-float, .skill-banner { animation: none; }
 }
-
-
-

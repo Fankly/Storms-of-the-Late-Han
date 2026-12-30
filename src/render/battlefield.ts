@@ -1,11 +1,9 @@
 import { Group, Vector3 } from 'three';
-import type { BattleState, Terrain, Unit, Point } from '../core/model.ts';
+import type { BattleState, Terrain, Point } from '../core/model.ts';
 import { Miniatures, banner, disposeTree, pavilion, pine, seedRandom } from './geometry.ts';
+import { figurine, type SceneUnit } from './figures.ts';
 
 export const boardIncline = 0.81;
-type SceneUnit = Pick<Unit, 'id' | 'job' | 'side' | 'acted' | 'x' | 'y' | 'hp' | 'removed'> & {
-  stepBudget?: number;
-};
 export type BattleScene = Pick<BattleState, 'width' | 'height' | 'map'> & {
   units: SceneUnit[];
   kind: string;
@@ -43,7 +41,7 @@ function terrainTiles(t: BattleScene) {
       const type = t.map[z][x],
         y = elevation[type];
       const color = palette[type] ?? meadow[Math.floor(random() * meadow.length)];
-      m.box(color, x, y - 0.13, z, 1, 0.26, 1);
+      m.add('tile', color, [x, y - 0.13, z], [1, 0.26, 1]);
       switch (type) {
         case 'river':
         case 'ford':
@@ -69,6 +67,7 @@ function terrainTiles(t: BattleScene) {
               m.add('rock', '#bdb496', [x + i * 0.19, y + 0.012, z + (i % 2) * 0.1], [0.205, 0.122, 0.2], i);
           break;
         case 'bridge':
+          m.add('bridge-arch', '#ac9a76', [x, y - 0.11, z], [1.03, 0.29, 0.7]);
           for (let k = -4; k <= 4; k++)
             m.box(k % 2 ? '#9c683c' : '#b88954', x + k * 0.111, y + 0.021, z, 0.102, 0.057, 0.8);
           for (const sign of [-1, 1]) {
@@ -109,6 +108,8 @@ function terrainTiles(t: BattleScene) {
             for (let i = -1; i <= 1; i++) m.box('#c5bca3', x + 0.25 * sign, 0.601, z + i * 0.33, 0.11, 0.141, 0.2);
           break;
         case 'gate':
+          m.add('arch', '#b4a07f', [x, 0.34, z], [0.93, 0.67, 0.62], Math.PI / 2);
+          m.add('roof', '#3b4c50', [x, 0.675, z], [0.98, 0.18, 0.85], Math.PI / 2);
           for (const sign of [-1, 1]) {
             m.box('#894b2d', x, 0.243, z + 0.392 * sign, 0.59, 0.469, 0.139);
             m.box('#dbb766', x, 0.454, z + 0.392 * sign, 0.67, 0.054, 0.19);
@@ -133,78 +134,6 @@ function terrainTiles(t: BattleScene) {
           }
       }
     }
-  return m.build();
-}
-
-function figurine(u: SceneUnit, selected: boolean) {
-  const m = new Miniatures(),
-    friend = u.side === 'player',
-    dir = friend ? 1 : -1;
-  const spent = friend && u.acted && !u.stepBudget;
-  const coat = spent ? '#758177' : friend ? '#057676' : '#b53720';
-  const armor = spent ? '#464e4e' : friend ? '#143f4b' : '#6f2d26';
-  const trim = selected ? '#ffdd74' : '#dfb05b';
-  const rider = u.job === 'cavalry' || u.job === 'tuji';
-  const metal = '#39434a',
-    tan = '#f6c188';
-  m.add('base', selected ? '#fff09a' : armor, [0, 0.041, 0], [0.85, 0.096, 0.85]);
-  m.add('column', coat, [0, 0.098, 0], [0.679, 0.048, 0.679]);
-  if (u.job === 'cart') {
-    for (const s of [-1, 1]) {
-      m.add('column', '#5a3521', [0, 0.207, s * 0.246], [0.316, 0.067, 0.316], 0, Math.PI / 2);
-      m.add('column', '#d19842', [0, 0.204, s * 0.281], [0.118, 0.02, 0.118], 0, Math.PI / 2);
-      m.box('#825028', 0.227, 0.246, s * 0.19, 0.507, 0.06, 0.049);
-    }
-    m.box('#7c492d', 0, 0.273, 0, 0.564, 0.123, 0.408);
-    for (let i = -1; i <= 1; i++) m.add('rock', '#e6b653', [i * 0.167, 0.419, 0], [0.254, 0.28, 0.432]);
-    m.box('#d5a355', 0, 0.424, 0, 0.539, 0.04, 0.438);
-  } else {
-    if (rider) {
-      const horse = u.job === 'tuji' ? '#494445' : friend ? '#994527' : '#704531';
-      for (const a of [-1, 1])
-        for (const b of [-1, 1]) m.box(horse, a * 0.156, 0.226, b * 0.09, 0.073, 0.206, 0.057);
-      m.add('rock', horse, [0, 0.337, 0], [0.68, 0.344, 0.34]);
-      m.add('box', horse, [dir * 0.25, 0.48, 0], [0.164, 0.338, 0.198], 0, 0, -dir * 0.35);
-      m.box(horse, dir * 0.334, 0.594, 0, 0.251, 0.158, 0.184);
-      m.box(trim, dir * 0.379, 0.593, 0, 0.04, 0.172, 0.193);
-      for (const k of [-1, 1]) m.add('spire', metal, [dir * 0.265, 0.719, k * 0.057], [0.054, 0.128, 0.057]);
-      m.box(coat, -0.066 * dir, 0.41, 0, 0.319, 0.145, 0.362);
-    } else {
-      for (const k of [-1, 1]) m.box(armor, k * 0.082, 0.18, 0, 0.099, 0.144, 0.133);
-    }
-    const y = rider ? 0.388 : 0.186;
-    const x = rider ? -0.055 * dir : 0;
-    m.add('base', coat, [x, y + 0.16, 0], [0.407, 0.293, 0.335]);
-    m.add('base', armor, [x, y + 0.293, 0.016], [0.36, 0.196, 0.32]);
-    m.box(trim, x, y + 0.232, 0, 0.34, 0.045, 0.292);
-    m.box(tan, x + 0.013 * dir, y + 0.439, 0.043, 0.223, 0.196, 0.201);
-    m.box(metal, x, y + 0.395, 0.128, 0.146, 0.074, 0.087);
-    m.add('base', u.job === 'mage' ? '#ede0bd' : metal, [x, y + 0.544, 0], [0.328, 0.15, 0.313]);
-    m.add('column', trim, [x, y + 0.49, 0], [0.349, 0.037, 0.327]);
-    m.add('rock', coat, [x - 0.048 * dir, y + 0.644, 0], [0.195, 0.124, 0.112]);
-    for (const k of [-1, 1]) {
-      m.add('base', coat, [x + k * 0.196, y + 0.326, 0.015], [0.159, 0.123, 0.2]);
-      m.box(tan, x + k * 0.21, y + 0.207, 0.077, 0.097, 0.104, 0.098);
-    }
-    const hand = x + dir * 0.25;
-    if (u.job === 'archer') {
-      m.beam('#61331d', [hand, y + 0.014, 0.118], [hand + 0.14 * dir, y + 0.28, 0.118], 0.041);
-      m.beam('#61331d', [hand + 0.14 * dir, y + 0.28, 0.118], [hand, y + 0.597, 0.118], 0.041);
-      m.box(trim, hand, y + 0.302, 0.114, 0.012, 0.565, 0.016);
-    } else {
-      m.beam('#684124', [hand, y - 0.024, 0.175], [hand + dir * 0.093, y + 0.686, 0.175], 0.037);
-      m.add(
-        u.job === 'mage' ? 'rock' : 'spire',
-        u.job === 'mage' ? '#ffba36' : '#e3e4d6',
-        [hand + dir * 0.093, y + 0.728, 0.175],
-        [0.131, 0.204, 0.102],
-      );
-    }
-    if (!rider && u.job !== 'mage' && u.job !== 'archer') {
-      m.add('column', trim, [-0.155 * dir, y + 0.19, 0.19], [0.314, 0.049, 0.316], 0, Math.PI / 2);
-      m.add('column', coat, [-0.155 * dir, y + 0.19, 0.223], [0.231, 0.042, 0.234], 0, Math.PI / 2);
-    }
-  }
   return m.build();
 }
 

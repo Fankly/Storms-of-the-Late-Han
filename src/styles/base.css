@@ -8,6 +8,3 @@
 /* Keep phase controls in reach on a laptop while preserving square cells. */
 .topbar{height:78px}.mission-bar{padding:22px 0 20px}.board-scroll{display:flex;justify-content:center;background:#2a3b34;border-color:#374440}.board{width:min(100%,calc((100dvh - 365px)*var(--cols)/var(--rows)));flex:none}.piece-glyph{font-size:clamp(16px,2.6vh,26px)}.tile{min-width:0}.terrain-legend{padding-bottom:14px}.battle-footer{padding:17px 0}.page-footer{padding:18px 0 22px}.panel{padding:15px}.unit-panel .action{padding:8px 9px}.unit-panel .action-desc{margin:10px 0}.log{max-height:100px}
 @media (max-height:800px) {.topbar{height:66px}.mission-bar{padding:16px 0}.mission-bar h1{font-size:27px;margin:7px 0}.unit-panel .unit-heading{margin-bottom:10px}.unit-panel .action-grid{padding-top:10px}.unit-panel .action{padding:7px 8px}.unit-panel .action-desc{font-size:9px}.unit-panel .unit-stats{gap:7px 20px}.log{max-height:85px}.board{width:min(100%,calc((100dvh - 325px)*var(--cols)/var(--rows)))}}
-
-
-
