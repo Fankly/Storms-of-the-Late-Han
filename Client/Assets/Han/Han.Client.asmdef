@@ -1,0 +1,5 @@
+{
+  "name": "Han.Client",
+  "rootNamespace": "Han.Client",
+  "references": ["Han.Core", "Han.Storage", "Unity.InputSystem", "UnityEngine.UI", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"]
+}

@@ -1,0 +1,5 @@
+<linker>
+  <!-- DataContractJsonSerializer reads these types by reflection in the standalone player. -->
+  <assembly fullname="Han.Core" preserve="all" />
+  <assembly fullname="Han.Storage" preserve="all" />
+</linker>

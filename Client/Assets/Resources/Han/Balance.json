@@ -1,0 +1,5 @@
+{
+    "foot": 3, "horse": 5, "bow": 3, "range": 3,
+    "guard": 25, "hold": 2, "fieldLimit": 8, "cityLimit": 10,
+    "grainPercent": 20, "ground": 1, "bridge": 1, "shallow": 2, "horseShallow": 3
+}
