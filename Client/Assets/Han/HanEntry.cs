@@ -7,7 +7,7 @@ namespace Han.Client
     {
         void Awake()
         {
-            if (FindFirstObjectByType<GameRoot>() != null) return;
+            if (FindAnyObjectByType<GameRoot>() != null) return;
             var root = new GameObject("汉末风暴 · 常驻会话").AddComponent<GameRoot>();
             string directory = Application.persistentDataPath;
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
