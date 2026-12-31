@@ -42,7 +42,7 @@ namespace Han.Client
             Ask("结束 "+Game.Date,"尚余 "+Game.orders+" 道政令，下月恢复到 3 道。\n预计收入 "+Game.Own.Sum(c=>c.Income)+" 金，粮食净变动 "+Signed(Game.Own.Sum(c=>c.FoodBalance))+"。\n"+threats,"确认结月",()=>
             {
                 if(!Change(g=>g.EndMonth(),false,Cue.Next))return;
-                if(Game.army!=null){CenterTown(Game.army.To);Go(Game.pending!=null?Page.Report:Page.Dispatch);}
+                if(Game.army!=null){CenterTown(Game.army.To);Go(Game.pending!=null?Page.Report:Game.continuing?Page.Continue:Page.Dispatch);}
                 else {Go(Page.City);Notify(Game.threats.Count>0?Game.threats[0].Description:"进入 "+Game.Date+"，武将与政令已恢复");}
             });
         }
@@ -161,7 +161,7 @@ namespace Han.Client
                 foreach(int k in Atlas.Near(c.id))y=Pair(Atlas.Name(k),Atlas.Link(c.id,k).feature,y);
             }
             Finish(y);
-            if(over)Primary("reopen","另选年代",()=>PreviewEra(era));
+            if(over)Primary("reopen","另选年代",()=>PreviewEra(Game.era));
             else if(busy)Primary("pending",TaskName,Pending);
             else if(own)
             {
@@ -183,7 +183,7 @@ namespace Han.Client
             for(int i=0;i<all.Length;i++)
             {
                 var o=all[i];var r=Col(y+40*(i/columns),i%columns,columns,34,5);
-                UI.Button("officer."+o.name,r,o.name,()=>{officer=o.name;redraw=true;},o.used?Tone.Disabled:officer==o.name?Tone.Active:Tone.Paper,
+                UI.Button("officer."+o.name,r,o.name,()=>{if(o.used){Notify(o.name+"本月已行动，请换人或等下月",true);return;}officer=o.name;redraw=true;},o.used?Tone.Disabled:officer==o.name?Tone.Active:Tone.Paper,
                     help:o.used?"本月已行动，可换人或等下月":"由"+o.name+"执行",size:15);
             }
             return y+40*((all.Length+columns-1)/columns);
@@ -191,7 +191,7 @@ namespace Han.Client
         void CivicPanel()
         {
             var c=Game.City(origin);
-            Frame(c.Name+" · 政令","本城 "+c.gold+" 金  /  "+c.grain+" 粮    ·    余 "+Game.orders+" 令",2);
+            Frame(c.Name+" · 政令","本城 "+c.gold+" 金  /  "+c.grain+" 粮    ·    余 "+Game.orders+" 令",3);
             float y=Heading("执行武将",Y);y=OfficerPicker(y);
             y=Heading("内政与军备",y+5);
             for(int i=0;i<5;i++)
@@ -204,17 +204,17 @@ namespace Han.Client
                 UI.Register("duty."+i,r,text,()=>{duty=(Duty)k;redraw=true;},test.error??test.effect);y+=42;
             }
             var q=Game.Policy(origin,duty,Executor);
-            y=Heading("执行结果",y+3);
-            y=Paragraph(q.effect,y,Jade);
-            y=Pair("本城余量",(c.gold-q.gold)+" 金    "+(c.grain-q.grain)+" 粮",y);
-            y=Pair("政令余额",Math.Max(0,Game.orders-1)+" 令",y);
             Finish(y);
-            UI.CenterText(Full(Floor,38),q.error??("消耗 1 令   "+q.gold+" 金"+(q.grain>0?"   "+q.grain+" 粮":"")),q.error==null?16:13,q.error==null?Ink:Red);
+            UI.CenterText(Full(Floor,26),q.effect,15,Jade);
+            string cost="消耗 1 令   "+q.gold+" 金"+(q.grain>0?"   "+q.grain+" 粮":"");
+            UI.CenterText(Full(Floor+27,25),cost,15,Ink);
+            string after="余 "+(c.gold-q.gold)+" 金   "+(c.grain-q.grain)+" 粮   "+(Game.orders-1)+" 令";
+            UI.CenterText(Full(Floor+53,29),q.error??after,14,q.Allowed?Quiet:Red);
             Primary("enact","确认"+Campaign.Duties[(int)duty],()=>
             {
                 if(!Change(g=>g.Govern(origin,duty,g.Here(origin).FirstOrDefault(o=>o.name==officer)),true))return;
                 Go(Page.City,"govern");Notify(officer+"完成"+Campaign.Duties[(int)duty]+"  ·  "+q.effect);
-            },error:q.error,y:Floor+46);
+            },error:q.error,y:Floor+91);
         }
         void TargetPanel()
         {
@@ -251,7 +251,7 @@ namespace Han.Client
             var from=Game.City(origin);var to=Game.City(destination);
             bool allied=to.owner==Game.player;
             var path=PathChosen;int before=path[path.Length-2];var road=Atlas.Link(before,to.id);
-            Frame((allied?"调遣":"出征")+" · "+to.Name,from.Name+"出发  ·  "+from.troops+" 兵  /  "+from.grain+" 粮",2);
+            Frame((allied?"调遣":"出征")+" · "+to.Name,from.Name+"出发  ·  "+from.troops+" 兵  /  "+from.grain+" 粮",3);
             float y=Heading("出发城与路线",Y,(route+1)+" / "+available.Length);
             string description=string.Join(" → ",path.Select(Atlas.Name));
             if(available.Length>1)
@@ -260,7 +260,7 @@ namespace Han.Client
                 UI.CenterText(At(X+38,y,B-76,36),from.Name+" 至 "+to.Name,16,Ink,Face.Serif);
                 UI.Button("route.next",At(X+B-35,y,35,36),">",()=>ChoosePath(route+1),Tone.Active,help:"换出发城或进军方向");y+=43;
             }
-            y=Paragraph(description,y,Ink);
+            if(available.Length==1 || path.Length>2)y=Paragraph(description,y,Ink);
             if(path.Length>2)y=Paragraph(string.Join("  ·  ",path.Skip(1).Select((n,i)=>Atlas.Link(path[i],n).feature)),y,Quiet,14);
             y=Pair(road.Code+"  "+road.feature,road.Approach(before)+"来路",y,Jade,15);
             if(!allied)y=Paragraph(ApproachHint(road),y,Quiet,14);
@@ -277,25 +277,26 @@ namespace Han.Client
             }
             y+=38;
             var q=Game.March(path,troops,Executor);
-            y=Heading(allied?"调遣后":"前线军情",y);
-            if(allied)y=Pair(to.Name+"驻军",(to.troops+troops)+" 兵",y);
-            else
+            if(!allied)
             {
-                y=Pair(Game.Date+"侦报",Game.Intelligence(to),y,Red,15);
+                y=Heading("胜后调遣与退路",y);
                 y=Paragraph("若胜可接通 "+Game.Connected(to.id,Game.player)+"。可撤至"+Atlas.Name(before)+"，城内库存未掌握。",y,Ink,14);
             }
             var danger=Game.threats.FirstOrDefault(t=>Game.Viable(t) && (t.to==origin || t.to==before));
             if(danger!=null)y=Paragraph(danger.Description+(danger.from==destination?"，途中会遭拦截。":"。"),y,Red,14);
             if(troops==from.troops)y=Paragraph("全军出动后，出发城将没有驻军。",y,Red);
             Finish(y);
-            UI.CenterText(Full(Floor-2,23),"留守 "+(from.troops-troops)+" 兵    余粮 "+(from.grain-q.grain),15,troops==from.troops?Red:Ink);
-            UI.CenterText(Full(Floor+20,22),q.error??("预付 "+q.grain+" 粮 · 扣 1 令，余 "+Math.Max(0,Game.orders-1)+" 令"),q.Allowed?14:13,q.Allowed?Quiet:Red);
+            string intel=allied?to.Name+"将有 "+(to.troops+troops)+" 兵":to.Name+"守军  "+Game.Intelligence(to);
+            UI.CenterText(Full(Floor,25),intel,15,allied?Jade:Red);
+            string reserve=from.Name+"留守 "+(from.troops-troops)+" 兵    余粮 "+(from.grain-q.grain);
+            UI.CenterText(Full(Floor+27,25),reserve,15,troops==from.troops?Red:Ink);
+            UI.CenterText(Full(Floor+53,29),q.error??("预付 "+q.grain+" 粮 · 扣 1 令，余 "+Math.Max(0,Game.orders-1)+" 令"),14,q.Allowed?Quiet:Red);
             Primary("send",allied?"确认调遣":"确认出征",()=>
             {
                 if(!Change(g=>g.Send(path,troops,g.Here(origin).FirstOrDefault(o=>o.name==officer)),allied))return;
                 if(allied){Go(Page.City);KeepVisible(destination);Notify(officer+"已率 "+troops+" 兵进驻"+to.Name);}
                 else {CenterTown(destination);Go(Game.pending!=null?Page.Report:Game.continuing?Page.Continue:Page.Dispatch);}
-            },"预付的军粮在撤回时不退还",q.error,Floor+47);
+            },allied?"调遣后武将本月不能再行动":"预付的军粮在撤回时不退还",q.error,Floor+91);
         }
     }
 }

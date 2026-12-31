@@ -13,7 +13,7 @@ namespace Han.Client
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-hanReview")>=0)
             {
-                directory=System.IO.Path.Combine(Application.temporaryCachePath,"HanReview",System.Guid.NewGuid().ToString("N"));
+                directory=ReviewDriver.SaveDirectory();
                 root.gameObject.AddComponent<ReviewDriver>();
             }
 #endif

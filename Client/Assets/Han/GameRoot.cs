@@ -29,7 +29,7 @@ namespace Han.Client
         Campaign preview;
         Cues audioCues;
         Page page, returnPage;
-        string requestedFocus, defaultFocus, returnFocus, status, help, message;
+        string requestedFocus, defaultFocus, returnFocus, status, help, battleSummary;
         float statusUntil;
         bool redraw, keyboardMode, pausedEnemy;
         Rect panel, body, footer, tipArea;
@@ -126,7 +126,7 @@ namespace Han.Client
             }
             if(Fighting)
             {
-                if(cursor>=0) {cursor=-1;redraw=true;}
+                if(cursor>=0) ClearAim();
                 else LeaveBattle();
                 return;
             }
@@ -151,7 +151,7 @@ namespace Han.Client
             try
             {
                 Session.Undo();motion=null;audioCues.Play(Cue.Cancel);
-                if(Fighting) {cursor=-1;PickUnit(Mathf.Clamp(selectedUnit,0,War.units.Count-1));}
+                if(Fighting) ChooseAvailable();
                 else Go(Page.City);
                 Notify("已回退一条命令");
             }
@@ -160,6 +160,7 @@ namespace Han.Client
         void RestoreView()
         {
             var g=Game;
+            era=g.era; owner=g.player;
             if(g.army!=null)
             {
                 g.view.selected=g.army.To;
@@ -191,6 +192,7 @@ namespace Han.Client
         void Switch(bool fight)
         {
             if(Loading || fight==Fighting)return;
+            pointerHeld=dragging=false;pressed=null;
             Loading=true;StartCoroutine(Transition(fight));
         }
         IEnumerator Transition(bool fight)
@@ -232,7 +234,7 @@ namespace Han.Client
         {
             if(Loading)return;
             string focus=requestedFocus??UI.Focus?.id;
-            redraw=false;requestedFocus=null;defaultFocus=null;help=null;
+            redraw=false;requestedFocus=null;defaultFocus=null;help=null;battleSummary=null;
             UI.Begin();
             float top=Opening?UI.Margin:78;
             panel=At(UI.Edge,top,UI.Side,H-top-UI.Margin);
@@ -257,6 +259,8 @@ namespace Han.Client
             else if(Fighting) BattleToolbar();
             if(Modal)DialogPanel();
             UI.End(focus,defaultFocus,keyboardMode);
+            if(!Opening && !Fighting && !Modal && page==Page.City && UI.Focus!=null)
+                Game.view.focus=UI.Focus.id;
             DrawFeedback();
         }
     }

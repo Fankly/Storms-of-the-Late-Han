@@ -1,0 +1,6 @@
+{
+  "name": "Han.PlayMode",
+  "rootNamespace": "Han.Tests",
+  "references": ["Han.Core", "Han.Storage", "Han.Client", "Unity.InputSystem"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

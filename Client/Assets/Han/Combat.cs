@@ -26,6 +26,12 @@ namespace Han.Client
         {
             var t=Mine.FirstOrDefault(u=>!u.done&&u.count>0)??Mine.FirstOrDefault(u=>u.count>0);
             selectedUnit=t?.index??-1;cursor=-1;pointed=-1;redraw=true;
+            if(War.HumanTurn)FocusOn(t==null||t.done?"endturn":"squad."+selectedUnit);
+        }
+        void ClearAim()
+        {
+            cursor=pointed=-1;
+            FocusOn("squad."+selectedUnit);
         }
         void PickUnit(int index)
         {
@@ -43,7 +49,7 @@ namespace Han.Client
         }
         void TileClick(int p)
         {
-            if(!War.HumanTurn || p<0 || motion!=null)return;
+            if(!War.HumanTurn || p<0 || motion!=null || Auxiliary || Modal)return;
             var u=War.At(p);
             if(u!=null && u.attack==War.humanAttacks){PickUnit(u.index);return;}
             if(cursor==p && Active!=null)
@@ -216,7 +222,14 @@ namespace Han.Client
                 UI.Stroke(badge,active?Bright:Fade(Snow,.84f));
                 UI.CenterText(badge,(soldier.guard?"守":soldier.Label.Substring(0,1))+" "+soldier.count,12,Snow);
                 if(ours && soldier.done)UI.Shape(At(badge.xMax-6,badge.y-7,12,12),Mark.Check,Bright,2.4f);
-                if(!Auxiliary && ours)UI.Register("man."+soldier.index,OffsetBy(r,0,-r.height*.26f),soldier.Label,()=>PickUnit(soldier.index),soldier.Label+" · "+soldier.State,true);
+                // The entire body and count belong to this tile. Never take the next
+                // row's centre, even when the neighbour stands on a hill.
+                if(!Auxiliary)
+                {
+                    var hit=Rect.MinMaxRect(r.xMin,r.yMin,r.xMax,badge.yMax);
+                    UI.Register("man."+soldier.index,hit,(ours?"我军":"敌军")+soldier.Label,
+                        ()=>TileClick(soldier.pos),CellInfo(soldier.pos),true);
+                }
             }
             if(motion?.kind==MoveKind.Strike)
             {
@@ -237,7 +250,10 @@ namespace Han.Client
             float y=H-55;
             UI.Button("danger",At(19,y,121,36),showDanger?"隐藏射界":"显示射界",()=>{showDanger=!showDanger;redraw=true;},Tone.Night,Mark.Target,"红线标出敌军当前可攻击的格子",14);
             UI.Button("speed",At(148,y,103,36),Settings.quick?"敌军加速":"正常速度",()=>{Settings.quick=!Settings.quick;CommitSettings();},Tone.Night,help:"切换敌军行动速度",size:14);
-            if(MapWidth>715)UI.Say(At(264,y,MapWidth-466,36),War.log.FirstOrDefault(),14,Snow);
+            // One region alternates between the latest order and contextual help.
+            // Never leave a log line visible under a shorter tooltip.
+            var log=War.log.FirstOrDefault()??"";
+            if(Measure(log,14)<=MapWidth-466)battleSummary=log;
             if(War.HumanTurn)
             {
                 UI.Button("undo",At(MapWidth-189,y,88,36),"回退",Undo,Tone.Night,Mark.Replay,"回退上一步 · "+KeyName(Binding.Undo));
@@ -247,7 +263,9 @@ namespace Han.Client
         void OrdersPanel()
         {
             var b=War;var u=Active;bool human=b.HumanTurn;
-            Frame(b.finished?"胜负已定":human ? "我军指挥":"敌军行动",(b.humanAttacks?"击溃守军或占领":"守住")+(b.field?"通道":"内城")+"  ·  余 "+(b.limit-b.round+1)+" 轮",2,false);
+            int target=cursor>=0?cursor:pointed;
+            bool aiming=human && u!=null && target>=0 && b.At(target)!=u;
+            Frame(b.finished?"胜负已定":human ? "我军指挥":"敌军行动",(b.humanAttacks?"击溃守军或占领":"守住")+(b.field?"通道":"内城")+"  ·  余 "+(b.limit-b.round+1)+" 轮",aiming?3:2,false);
             float y=Heading("我军部队",Y,"兵力 "+b.Strength(b.humanAttacks));
             int num=0;
             foreach(var team in Mine)
@@ -266,22 +284,16 @@ namespace Han.Client
                 string hint=u.type==Arm.Bow?"射程 2 至 "+b.rules.range+" 格，贴身时无法射击。":u.type==Arm.Foot?"克制骑兵。固守可抵消下次受击的 "+b.rules.guard+"%。":"善突袭弓手，浅滩与林地行动较慢。";
                 y=Paragraph(hint,y,Quiet,14);
             }
-            int target=cursor>=0?cursor:pointed;
+            string previewText=null;
             string reason=null;MoveKind kind=MoveKind.Move;
             if(human && u!=null)
             {
-                if(target>=0 && b.At(target)!=u)
+                if(aiming)
                 {
                     kind=b.At(target)!=null?MoveKind.Strike:MoveKind.Move;
                     var q=b.Preview(u,kind,target);
-                    y=Heading(kind==MoveKind.Move?"移动预览":"攻击预览",y);
-                    y=Paragraph(CellInfo(target),y,Ink,14);
-                    if(q.Allowed)
-                    {
-                        string previewText=kind==MoveKind.Move?"消耗 "+q.cost+" 点  ·  途经 "+(q.steps.Count-1)+" 格":"敌损 "+q.hit+" 兵   ·   反击我损 "+q.counter+" 兵";
-                        y=Paragraph(previewText,y,Jade);
-                    }
-                    else {reason=q.error;y=Paragraph(reason,y,Red,14);}
+                    if(q.Allowed)previewText=kind==MoveKind.Move?"移动消耗 "+q.cost+" 点  ·  途经 "+(q.steps.Count-1)+" 格":"敌损 "+q.hit+" 兵   ·   反击我损 "+q.counter+" 兵";
+                    else reason=q.error;
                 }
                 else y=Paragraph(u.done?"此队已行动，请切换部队或结束回合。":"点青色格或敌军预览，再点一次确认。红线标出敌方射界。",y,Quiet,14);
             }
@@ -290,6 +302,13 @@ namespace Han.Client
             y=Pair("退路",retreat>0?Atlas.Name(retreat):"无相邻己城",y);
             y=Pair("来路",Game.army.Last.Approach(Game.army.From)+" · "+Game.army.Last.feature,y,null,14);
             Finish(y);
+            if(aiming)
+            {
+                bool risk=kind==MoveKind.Move && b.Threatened(u,target);
+                UI.CenterText(Full(Floor-3,24),CellInfo(target),14,risk?Red:Ink);
+                UI.CenterText(Full(Floor+20,25),reason??previewText,14,reason==null?Jade:Red);
+                footer.y+=47;
+            }
             if(b.finished){Primary("result","查看战报",LeaveBattle,y:Floor+44);return;}
             if(!human)
             {
@@ -302,7 +321,7 @@ namespace Han.Client
             if(cursor>=0 && b.At(cursor)!=u)
             {
                 var k=kind;
-                UI.Button("clear",Col(Floor,0,2),"取消预览",()=>{cursor=-1;pointed=-1;redraw=true;});
+                UI.Button("clear",Col(Floor,0,2),"取消预览",ClearAim);
                 UI.Button("command",Col(Floor,1,2),k==MoveKind.Strike?"确认攻击":"确认移动",()=>Act(k,cursor),reason==null?Tone.Active:Tone.Disabled,help:reason??"提交本次命令");
             }
             else
@@ -311,7 +330,7 @@ namespace Han.Client
                 UI.Button("wait",Col(Floor,1,2),"待命",()=>Act(MoveKind.Wait),u?.done==false?Tone.Paper:Tone.Disabled,help:"结束此队行动");
             }
             Primary("endturn","结束回合",FinishTurn,"交由敌军行动 · "+KeyName(Binding.End),y:Floor+46);
-            if(Mine.Any(x=>!x.done&&x.count>0))defaultFocus=cursor>=0?"command":"squad."+selectedUnit;
+            if(Mine.Any(x=>!x.done&&x.count>0))defaultFocus=cursor>=0 && b.At(cursor)!=u?"command":"squad."+selectedUnit;
         }
     }
 }

@@ -197,13 +197,14 @@ namespace Han.Client
             UI.BannerMark(At(21,4,38,55),f.Substring(0,1),Banner(f));
             UI.Say(At(69,2,106,53),f,22,Snow,left,Face.Serif);
             UI.Say(At(163,1,157,56),Game.Date,19,Bright,left,Face.Serif);
-            float x=314;
+            bool compact=W<1170;
+            float xStart=compact?280:314, x=xStart;
             void Resource(Mark icon,string name,string count)
             {
                 UI.Line(x-10,18,1,Fade(Gold,.4f),25);
                 UI.Shape(At(x,19,21,21),icon,Gold,1.65f);UI.Say(At(x+28,2,36,55),name,14,Rice);
-                UI.Say(At(x+63,2,85,55),count,18,Snow);
-                x+=Mathf.Clamp((MapWidth-298)/4,104,148);
+                UI.Say(At(x+(compact?50:57),2,85,55),count,compact?16:18,Snow);
+                x+=Mathf.Clamp((W-xStart-296)/4,108,148);
             }
             Resource(Mark.Coin,"金",Game.Own.Sum(c=>c.gold).ToString());
             Resource(Mark.Rice,"粮",Game.Own.Sum(c=>c.grain).ToString());
@@ -240,6 +241,7 @@ namespace Han.Client
         }
         void OpeningPanel()
         {
+            help="点城池选择势力，或用左右键切换年代、上下键切换势力";
             UI.Paper(panel);
             var hd=Pad(At(panel.x,panel.y,panel.width,128),6,6);
             UI.Night(hd);

@@ -44,7 +44,8 @@ namespace Han.Client
         }
         static bool Allowed(Key k) => k>Key.None && k<=Key.F12 && k!=Key.Tab && k!=Key.LeftShift && k!=Key.RightShift &&
             k!=Key.LeftCtrl && k!=Key.RightCtrl && k!=Key.LeftAlt && k!=Key.RightAlt && k!=Key.LeftMeta && k!=Key.RightMeta &&
-            !(k>=Key.Digit1 && k<=Key.Digit9) && k!=Key.UpArrow && k!=Key.DownArrow && k!=Key.LeftArrow && k!=Key.RightArrow;
+            !(k>=Key.Digit1 && k<=Key.Digit9) && k!=Key.PageUp && k!=Key.PageDown &&
+            k!=Key.UpArrow && k!=Key.DownArrow && k!=Key.LeftArrow && k!=Key.RightArrow;
         public string Rebind(Binding b,Key key)
         {
             if(!Allowed(key))return "此键留给焦点、选队或系统操作，请换一个键";

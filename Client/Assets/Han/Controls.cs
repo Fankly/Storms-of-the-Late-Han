@@ -12,27 +12,41 @@ namespace Han.Client
         bool dragging,pointerHeld;
         int pressedSite;
         float panEast,panNorth;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // Isolated virtual devices for the player review and PlayMode tests.
+        public Mouse ReviewMouse { get; set; }
+        public Keyboard ReviewKeyboard { get; set; }
+#endif
 
         void Activate(Control control)
         {
             if(control==null||Loading)return;
             audioCues.Play(Cue.Select);status=null;
-            if(!Fighting && !Opening && !Modal && !Auxiliary)Game.view.focus=control.id;
             UI.Select(control,keyboardMode);
             control.action();
         }
         void HandleInput()
         {
-            if(Keyboard.current!=null && HandleKeys(Keyboard.current))return;
-            var m=Mouse.current;if(m==null || Loading)return;
+            var kb=Keyboard.current;
+            var m=Mouse.current;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            kb=ReviewKeyboard??kb;
+            m=ReviewMouse??m;
+#endif
+            if(kb!=null && HandleKeys(kb))return;
+            if(m==null || Loading)return;
             var raw=m.position.ReadValue();
             var mouse=new Vector2(raw.x,Screen.height-raw.y)/UI.Scale;
             bool moved=(mouse-lastMouse).sqrMagnitude>1;
-            if(moved||m.leftButton.wasPressedThisFrame){keyboardMode=false;lastMouse=mouse;}
+            if(moved||m.leftButton.wasPressedThisFrame)
+            {
+                if(keyboardMode)UI.Select(UI.Focus,false);
+                keyboardMode=false;lastMouse=mouse;
+            }
             Control hot=UI.AtPoint(mouse);
             UI.Hover(keyboardMode?null:hot);
             bool map=!Modal && !Auxiliary && mouse.x>=0 && mouse.x<UI.Edge && mouse.y>(Opening?0:65) && mouse.y<H-(Opening?93:58);
-            if(m.rightButton.wasPressedThisFrame){Back();return;}
+            if(m.rightButton.wasPressedThisFrame){pointerHeld=false;Back();return;}
             float scroll=m.scroll.ReadValue().y;
             if(Mathf.Abs(scroll)>.0001f && !Modal)
             {
@@ -70,7 +84,7 @@ namespace Han.Client
             }
             if(Fighting && War.HumanTurn && !keyboardMode && cursor<0 && !pointerHeld)
             {
-                int now=map && hot==null?Stage.HitCell(mouse):-1;
+                int now=map && (hot==null || hot.id.StartsWith("man."))?Stage.HitCell(mouse):-1;
                 if(now!=pointed){pointed=now;redraw=true;}
             }
         }
@@ -87,12 +101,18 @@ namespace Han.Client
                 else {CommitSettings();Notify("已改为 "+KeyName((Binding)binding));binding=-1;}
                 return true;
             }
-            if(kb.anyKey.wasPressedThisFrame){keyboardMode=true;UI.Hover(null);}
+            if(kb.anyKey.wasPressedThisFrame)
+            {
+                if(!keyboardMode)UI.Select(UI.Focus,true);
+                keyboardMode=true;UI.Hover(null);
+                pointerHeld=false;
+                if(pointed>=0){pointed=-1;redraw=true;}
+            }
             if(Press(Binding.Cancel)){Back();return true;}
             if(kb.tabKey.wasPressedThisFrame){UI.Cycle(kb.shiftKey.isPressed?-1:1);return true;}
             if(Press(Binding.Confirm))
             {
-                if(Fighting && !Auxiliary && !Modal && cursor>=0 && (UI.Focus==null || UI.Focus.id=="command"))TileClick(cursor);
+                if(Fighting && !Auxiliary && !Modal && cursor>=0 && (UI.Focus==null || UI.Focus.id=="command" || UI.Focus.id=="squad."+selectedUnit))TileClick(cursor);
                 else Activate(UI.Focus);
                 return true;
             }
@@ -121,7 +141,7 @@ namespace Han.Client
                 {
                     int start=cursor>=0?cursor:Active.pos;
                     cursor=Battle.P(Mathf.Clamp(Battle.X(start)+x,0,10),Mathf.Clamp(Battle.Y(start)+y,0,10));
-                    FocusOn("command");return true;
+                    FocusOn(cursor==Active.pos?"squad."+selectedUnit:"command");return true;
                 }
                 return false;
             }

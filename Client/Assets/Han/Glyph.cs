@@ -11,6 +11,7 @@ namespace Han.Client
     }
 
     // Vector linework is confined to functional controls, status symbols and UI framing.
+    [RequireComponent(typeof(CanvasRenderer))]
     public sealed class Glyph : MaskableGraphic
     {
         Mark symbol;

@@ -42,8 +42,11 @@ namespace Han.Client
         }
         void DrawFeedback()
         {
-            tipArea=At(24,H-(Opening?144:118),Mathf.Min(578,MapWidth-48),39);
-            if(Modal)tipArea.y=H-57;
+            // Opening hints share the zoom row. Battle hints sit outside the grid.
+            float x=Opening?150:24;
+            tipArea=At(x,H-(Opening?138:111),Mathf.Min(578,MapWidth-x-20),39);
+            if(Fighting && !Modal)tipArea=At(261,H-58,MapWidth-461,40);
+            if(Modal)tipArea=At(24,H-57,W-48,39);
             feedbackShade=UI.Shape(tipArea,Mark.Block,Fade(Deep,.951f));
             feedback=UI.Say(Pad(tipArea,11,0),"",15,Bright,TextAnchor.MiddleCenter,Face.Sans,true);
             feedbackText="initial";UpdateFeedback();
@@ -52,8 +55,9 @@ namespace Han.Client
         {
             var info=keyboardMode?UI.Focus:UI.Hot;
             string s=status;
-            if(s==null && !Modal && info!=null && !string.IsNullOrEmpty(info.help))s=info.help;
-            if(s==null && !Modal && Settings.hints)s=help;
+            if(s==null && !Modal && Settings.hints)
+                s=!string.IsNullOrEmpty(info?.help)?info.help:help;
+            if(s==null && !Modal)s=battleSummary;
             if(feedbackText==s || feedback==null)return;
             feedbackText=s;feedback.gameObject.SetActive(!string.IsNullOrEmpty(s));
             feedbackShade.gameObject.SetActive(!string.IsNullOrEmpty(s));
@@ -120,7 +124,7 @@ namespace Han.Client
                 if(badge*2+Measure(caption,19)<B-23)
                 {
                     var rect=At(X+B-badge-11,top+13,badge,20);
-                    UI.Stroke(rect,Fade(Bright,.74f));UI.CenterText(rect,ConfirmName,11,Bright);
+                    UI.Shortcut(id,rect,ConfirmName);
                 }
             }
             defaultFocus=id;

@@ -33,6 +33,8 @@ namespace Han.Client
         RectTransform viewport, scrollParent;
         RectTransform current;
         Glyph focusMark, hotMark, thumb;
+        string shortcutId;
+        Graphic shortcutBox, shortcutText;
         public float W {get;private set;}
         public float H {get;private set;}
         public float Scale {get;private set;}
@@ -68,7 +70,10 @@ namespace Han.Client
         }
         public void Size()
         {
-            Scale = Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.8125f,2.5f);
+            // Keep the desktop layout at small sizes. Let the side panel scroll before
+            // scaling the fixed header and footer any further.
+            Scale = Mathf.Min(Mathf.Clamp(Mathf.Min(Screen.width/1280f,Screen.height/720f),.8125f,2.5f),
+                Screen.width/1040f,Screen.height/550f);
             W = Screen.width/Scale; H = Screen.height/Scale;canvas.scaleFactor=Scale;
         }
         public bool Resized => Mathf.Abs(W*Scale-Screen.width)>1 || Mathf.Abs(H*Scale-Screen.height)>1;
@@ -96,7 +101,7 @@ namespace Han.Client
         {
             current=root;Size(); controls.Clear();hotMark.gameObject.SetActive(false); focusMark.gameObject.SetActive(false);
             thumb.gameObject.SetActive(false);viewport.gameObject.SetActive(false);
-            Clip=default;Hot=Focus=null; MaxScroll=0;graphicIndex=labelIndex=0;
+            Clip=default;Hot=Focus=null; MaxScroll=0;graphicIndex=labelIndex=0;shortcutId=null;
         }
         public void BeginScroll(Rect rect)
         {
@@ -242,6 +247,12 @@ namespace Han.Client
         public void Select(Control c,bool keyboard)
         {
             Focus=c;ShowFocus=keyboard;
+            if(shortcutId!=null)
+            {
+                bool show=c?.id==shortcutId;
+                shortcutBox.gameObject.SetActive(show);
+                shortcutText.gameObject.SetActive(show);
+            }
             if(c!=null && c.scroll && keyboard)
             {
                 var r=Bounds(c);
@@ -249,6 +260,12 @@ namespace Han.Client
                 else if(r.yMax>Clip.yMax)ScrollTo(Offset+r.yMax-Clip.yMax);
             }
             ShowMark(c,focusMark,true);
+        }
+        public void Shortcut(string id,Rect rect,string key)
+        {
+            shortcutId=id;
+            shortcutBox=Shape(rect,Mark.Border,Fade(Bright,.74f),1);
+            shortcutText=CenterText(rect,key,11,Bright);
         }
         public void Cycle(int step)
         {
