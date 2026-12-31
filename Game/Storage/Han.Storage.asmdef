@@ -1,0 +1,6 @@
+{
+  "name": "Han.Storage",
+  "rootNamespace": "Han",
+  "references": ["Han.Core"],
+  "noEngineReferences": true
+}

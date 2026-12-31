@@ -1,0 +1,5 @@
+{
+  "name": "Han.Core",
+  "rootNamespace": "Han",
+  "noEngineReferences": true
+}

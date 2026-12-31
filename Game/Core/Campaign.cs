@@ -44,7 +44,7 @@ namespace Han
     public class Report
     {
         public string key, headline, details, reason;
-        public int focus, left, right, fallback;
+        public int focus, left, right, fallback, attackLoss, defenseLoss, cost, target, before, after;
         public bool won, occupation, field;
     }
 
@@ -72,6 +72,16 @@ namespace Han
         public int ground = 1, bridge = 1, shallow = 2, horseShallow = 3;
         public int Food(int troops) => (troops * grainPercent + 99) / 100;
         public int Move(Arm type) => type == Arm.Horse ? horse : type == Arm.Bow ? bow : foot;
+        public Balance Copy() => (Balance)MemberwiseClone();
+
+        public void Check()
+        {
+            Campaign.Require(foot >= 1 && horse >= 1 && bow >= 1 && range >= 2 && range <= 10 &&
+                guard >= 0 && guard <= 100 && hold >= 1 && fieldLimit >= hold && cityLimit >= hold &&
+                grainPercent >= 1 && grainPercent <= 100 && ground >= 1 && bridge >= 1 && shallow >= 1 &&
+                horseShallow >= 1 && Math.Max(ground, bridge) <= Math.Min(foot, Math.Min(horse, bow)),
+                "规则配置无效，请核对行动力、移动消耗和回合数");
+        }
     }
 
     [Serializable]
@@ -94,7 +104,7 @@ namespace Han
         public Report pending, last;
         public Era Era => Atlas.Eras[era];
         public string Date => year + "年 " + month + "月";
-        public bool Free => !closing && army == null && pending == null && string.IsNullOrEmpty(outcome);
+        public bool Free => !closing && army == null && pending == null && battle == null && string.IsNullOrEmpty(outcome);
         public IEnumerable<City> Own => cities.Where(c => c.owner == player);
         public string Faction(int owner) => owner < 0 ? "空城" : Era.factions[owner];
         public City City(int n) => cities.Find(c => c.id == n);
@@ -108,9 +118,12 @@ namespace Han
 
         public static Campaign Start(int era, int player, Balance settings = null)
         {
+            Require(era >= 0 && era < Atlas.Eras.Length, "不存在的年代");
             var e = Atlas.Eras[era];
+            Require(player >= 0 && player < e.factions.Length, "该年代没有此势力");
             var g = new Campaign { era = era, player = player, year = e.year, month = e.month,
-                orders = 3, id = Guid.NewGuid().ToString("N"), balance = settings ?? new Balance() };
+                orders = 3, id = Guid.NewGuid().ToString("N"), balance = settings?.Copy() ?? new Balance() };
+            g.balance.Check();
             var names = e.roster.Select(s => new Queue<string>(s.Split(' '))).ToArray();
             for (int i = 0; i < Atlas.Sites.Length; i++)
             {
@@ -146,6 +159,7 @@ namespace Han
 
         public string Blocker(int start, int end)
         {
+            if (Routes(start, end).Count != 0) return "";
             var route = Atlas.Routes(start, end, _ => true).FirstOrDefault();
             if (route == null) return "未接通道路";
             int obstacle = route.Skip(1).Take(route.Length - 2).FirstOrDefault(n => City(n).owner != player);
@@ -214,7 +228,7 @@ namespace Han
         public Quote March(int[] path, int troops, Officer general) => MarchFor(path, troops, general, player);
         internal Quote MarchFor(int[] path, int troops, Officer general, int owner)
         {
-            var q = new Quote { grain = balance.Food(troops) };
+            var q = new Quote { grain = troops > 0 ? balance.Food(troops) : 0 };
             if (path == null || path.Length < 2 || path.Distinct().Count() != path.Length)
             { q.error = "请选择一条不折返的路线"; return q; }
             var c = City(path[0]);
@@ -272,17 +286,27 @@ namespace Han
         {
             Require(army != null && battle == null && pending == null, "当前无待处理的行军");
             var target = City(army.To);
+            Require(target.owner != army.owner && army.path.Take(army.path.Length - 1).All(n => City(n).owner == army.owner),
+                "归属已改变，无法沿原路进军");
             continuing = false;
             view.selected = army.To;
             if (intercept == null && target.troops == 0)
                 Prepare(true, "抵城时未见守军");
             else
-                battle = Battle.Create(this);
+            {
+                try { battle = Battle.Create(this); }
+                catch (InvalidOperationException ex)
+                {
+                    continuing = true;
+                    Record("行军暂缓，可重试生成战场。" + ex.Message);
+                }
+            }
         }
 
         public void ResumeMarch(bool advance)
         {
-            Require(continuing, "当前无需整队");
+            Require(continuing && army != null && battle == null && pending == null, "当前无需整队");
+            Require(advance || (intercept == null && army.owner == player), "本场仍须交战");
             if (advance) Arrive();
             else
             {

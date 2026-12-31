@@ -80,7 +80,7 @@ namespace Han
             int seed = (a.To * 37 + g.year * 17 + g.month * 7 + (field ? r.id : 0));
             var b = new Battle
             {
-                number = g.serial + 1, side = r.Side(a.From), road = r.id, rules = g.balance,
+                number = g.serial + 1, side = r.Side(a.From), road = r.id, rules = g.balance.Copy(),
                 field = field, walls = field ? 0 : c.walls, seed = seed,
                 place = field ? r.feature : c.Name,
                 east = s.x + (t.x - s.x) * progress, north = s.north + (t.north - s.north) * progress,
@@ -211,7 +211,7 @@ namespace Han
                 foreach (int n in Around(p))
                 {
                     int cost = Cost(unit.type, n);
-                    if (cost == 0 || (!ignoreUnits && At(n) != null)) continue;
+                    if (cost == 0 || cost > rules.Move(unit.type) || (!ignoreUnits && At(n) != null)) continue;
                     int value = map.cost[p] + cost;
                     if (map.cost[n] <= value) continue;
                     map.cost[n] = value; map.previous[n] = p;
@@ -283,6 +283,7 @@ namespace Han
                 }
             }
             else if (kind == MoveKind.Guard && u.type != Arm.Foot) p.error = "只有步兵可以固守";
+            else if (kind != MoveKind.Wait && kind != MoveKind.Guard) p.error = "未知行动";
             return p;
         }
 

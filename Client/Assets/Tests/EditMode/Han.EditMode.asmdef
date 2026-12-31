@@ -1,0 +1,7 @@
+{
+  "name": "Han.EditMode",
+  "rootNamespace": "Han.Tests",
+  "references": ["Han.Core", "Han.Storage"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}
